@@ -12,7 +12,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import bgImg from '../../assets/images/bg.png';
 import cardBgImg from '../../assets/images/card-bg.png';
-import sankoLogo from '../../assets/images/sanko-logo.png';
+import loginLogo from '../../assets/images/login-logo.png';
 
 const Login = () => {
   const navigate = useNavigate();
@@ -69,9 +69,9 @@ const Login = () => {
           <div className="mt-4">
             <div className="flex items-center">
               <img
-                src={sankoLogo}
+                src={loginLogo}
                 alt="Sanko Gosei Ltd."
-                className="w-full max-w-[210px] h-auto object-contain object-left mix-blend-multiply"
+                className="h-16 w-auto max-w-[210px] object-contain object-left mix-blend-multiply"
               />
             </div>
 

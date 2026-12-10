@@ -17,6 +17,7 @@ import {
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useMachines } from '../../context/MachineContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
@@ -108,6 +109,7 @@ const BreakdownManagement = () => {
   } = useBreakdowns();
   const { machines } = useMachines();
   const { activeRole, user, hasPermission } = useAuth();
+  const { notify } = useNotifications();
 
   // Shared machine catalog from MachineContext (falls back to static MACHINE_CATALOG if empty)
   const machineCatalog = machines.length > 0 ? machines : MACHINE_CATALOG;
@@ -317,6 +319,13 @@ const BreakdownManagement = () => {
 
     addBreakdown(newRecord);
     setIsReportModalOpen(false);
+    notify({
+      type: 'warning',
+      title: 'Breakdown Reported',
+      message: `${newRecord.breakdownId} reported for ${newRecord.machineId} (${newRecord.priority} priority).`,
+      roles: ['Admin', 'Engineer', 'Production Engineer'],
+      route: '/breakdowns',
+    });
   };
 
   // Open Engineer Repair Update Modal
@@ -360,6 +369,20 @@ const BreakdownManagement = () => {
       engineerRemarks: repairForm.engineerRemarks.trim(),
     });
 
+    notify({
+      type: nextStatus === 'RCA Required' ? 'warning' : 'info',
+      title:
+        nextStatus === 'RCA Required'
+          ? 'Breakdown Flagged for RCA'
+          : 'Breakdown Repair Updated',
+      message:
+        nextStatus === 'RCA Required'
+          ? `${repairUpdateBreakdown.breakdownId} (${repairUpdateBreakdown.machineId}) downtime > 30 mins — RCA required.`
+          : `${repairUpdateBreakdown.breakdownId} status updated to ${nextStatus}.`,
+      roles: ['Admin', 'Engineer', 'Production Engineer'],
+      route: nextStatus === 'RCA Required' ? '/breakdowns/rca' : '/breakdowns',
+    });
+
     setRepairUpdateBreakdownId(null);
   };
 
@@ -395,6 +418,13 @@ const BreakdownManagement = () => {
       status: nextStatus,
     });
     setAssignFeedback(`Assigned to ${assignEngineerInput}.`);
+    notify({
+      type: 'info',
+      title: 'Breakdown Assigned',
+      message: `${selectedBreakdown.breakdownId} assigned to ${assignEngineerInput}.`,
+      roles: ['Admin', 'Engineer'],
+      route: '/breakdowns',
+    });
   };
 
   // Live downtime preview inside Engineer Repair Update Modal

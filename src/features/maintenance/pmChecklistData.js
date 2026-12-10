@@ -17,8 +17,11 @@ export const PM_STATUSES = [
   'Scheduled',
   'In Progress',
   'Draft',
-  'Completed',
+  'Submitted for Engineer Review',
+  'Rework Required',
+  'Pending Admin Approval',
   'Failed / Pending Admin Review',
+  'Completed',
   'Closed',
 ];
 
@@ -26,6 +29,9 @@ export const CHECKLIST_STATUS_VARIANTS = {
   Scheduled: 'blue',
   'In Progress': 'blue',
   Draft: 'slate',
+  'Submitted for Engineer Review': 'blue',
+  'Rework Required': 'red',
+  'Pending Admin Approval': 'orange',
   Completed: 'green',
   'Failed / Pending Admin Review': 'red',
   Closed: 'green',
@@ -79,6 +85,25 @@ export const createChecklistItemsTemplate = () => [
   },
 ];
 
+export const isSamePmTechnician = (record, user, fallbackName = '') => {
+  if (!record) return false;
+  const recTechId = record.assignedTechnicianId;
+  const recTechCode = String(record.assignedTechnicianCode || '').trim().toLowerCase();
+  const recTechName = String(record.assignedTechnician || '').trim().toLowerCase();
+
+  if (user) {
+    const userId = user.userId || user.id;
+    const userCode = String(user.employeeCode || '').trim().toLowerCase();
+    const userName = String(user.fullName || user.name || '').trim().toLowerCase();
+    if (recTechId && userId && String(recTechId) === String(userId)) return true;
+    if (recTechCode && userCode && recTechCode === userCode) return true;
+    if (recTechName && userName && recTechName === userName) return true;
+  }
+
+  const fb = String(fallbackName || '').trim().toLowerCase();
+  return Boolean(fb && recTechName && recTechName === fb);
+};
+
 export const createPmChecklistFromSchedule = (task) => ({
   pmId: task.pmId,
   machineId: task.machineId,
@@ -88,7 +113,10 @@ export const createPmChecklistFromSchedule = (task) => ({
   pmSchedule: `${task.scheduledDate}${task.scheduledTime ? ` • ${task.scheduledTime}` : ''}`,
   frequency: task.frequency,
   assignedTechnician: task.assignedTechnician || 'Suresh Nair',
+  assignedTechnicianId: task.assignedTechnicianId || null,
+  assignedTechnicianCode: task.assignedTechnicianCode || '',
   assignedEngineer: task.engineer || 'Karan Mehta',
+  assignedEngineerId: task.engineerId || null,
   inspectionDate: task.scheduledDate,
   submissionDate: 'Not Submitted',
   status: 'Scheduled',
@@ -109,14 +137,14 @@ export const initialPmChecklists = [
     line: 'Line A - Automotive',
     scheduledDate: '2026-11-24',
     pmSchedule: '2026-11-24 • 10:00',
-    frequency: 'Monthly',
+    frequency: 'Quarterly',
     assignedTechnician: 'Suresh Nair',
     assignedEngineer: 'Karan Mehta',
     inspectionDate: '2026-11-24',
     submissionDate: 'Not Submitted',
     status: 'In Progress',
     finalRemarks:
-      'Monthly preventive inspection underway. Clamping and lubrication checks verified.',
+      'Quarterly preventive inspection underway. Clamping and lubrication checks verified.',
     adminRemarks: '',
     closedBy: '',
     closedAt: '',
@@ -138,7 +166,7 @@ export const initialPmChecklists = [
     line: 'Line A - Automotive',
     scheduledDate: '2026-11-24',
     pmSchedule: '2026-11-24 • 08:30',
-    frequency: 'Daily',
+    frequency: 'Quarterly',
     assignedTechnician: 'Suresh Nair',
     assignedEngineer: 'Karan Mehta',
     inspectionDate: '2026-11-24',
@@ -159,7 +187,7 @@ export const initialPmChecklists = [
     line: 'Line D - Precision Gear',
     scheduledDate: '2026-11-27',
     pmSchedule: '2026-11-27 • 14:00',
-    frequency: 'Cycle-based',
+    frequency: 'Yearly',
     assignedTechnician: 'Suresh Nair',
     assignedEngineer: 'Karan Mehta',
     inspectionDate: '2026-11-27',
@@ -180,7 +208,7 @@ export const initialPmChecklists = [
     line: 'Line B - Interior Trim',
     scheduledDate: '2026-11-20',
     pmSchedule: '2026-11-20 • 09:30',
-    frequency: 'Weekly',
+    frequency: 'Half-Yearly',
     assignedTechnician: 'Suresh Nair',
     assignedEngineer: 'Karan Mehta',
     inspectionDate: '2026-11-20',
@@ -219,7 +247,7 @@ export const initialPmChecklists = [
     line: 'Line A - Automotive',
     scheduledDate: '2026-11-18',
     pmSchedule: '2026-11-18 • 10:00',
-    frequency: 'Weekly',
+    frequency: 'Quarterly',
     assignedTechnician: 'Suresh Nair',
     assignedEngineer: 'Karan Mehta',
     inspectionDate: '2026-11-18',
@@ -247,7 +275,7 @@ export const initialPmChecklists = [
     line: 'Line D - Precision Gear',
     scheduledDate: '2026-11-14',
     pmSchedule: '2026-11-14 • 13:00',
-    frequency: 'Monthly',
+    frequency: 'Half-Yearly',
     assignedTechnician: 'Amit Verma',
     assignedEngineer: 'Karan Mehta',
     inspectionDate: '2026-11-14',

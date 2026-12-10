@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Eye, ArrowUpRight, Plus, Upload, ClipboardCheck, Edit3 } from 'lucide-react';
+import { Eye, ArrowUpRight, Plus, Upload, ClipboardCheck, Edit3, Loader2, AlertCircle } from 'lucide-react';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
@@ -16,13 +17,24 @@ const ID_PREFIX = {
   'Injection Moulding Machine': 'IMM',
   'Twin Loader': 'TL',
   'Hot Air Dryer': 'HAD',
+  'Mold Temperature Controller': 'MTC',
+  Robot: 'RBT',
+  Grinder: 'GRD',
+  Utilities: 'UTL',
+  Assembly: 'ASM',
 };
+
+const normalizeCategoryKey = (val) =>
+  String(val ?? '')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
 
 const inputCls =
   'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
 
 const emptyForm = (machines, equipmentType = EQUIPMENT_TYPES[0]) => {
-  const prefix = ID_PREFIX[equipmentType];
+  const prefix = ID_PREFIX[equipmentType] || 'MCH';
   const count = machines.filter((m) => m.id.startsWith(`${prefix}-`)).length + 1;
   return {
     id: `${prefix}-${String(count).padStart(2, '0')}`,
@@ -36,16 +48,14 @@ const emptyForm = (machines, equipmentType = EQUIPMENT_TYPES[0]) => {
     yearOfManufacture: '',
     installationDate: '',
     maxLoad: '',
+    machineSrNo: '',
+    approxCost: '',
+    remarks: '',
     status: 'Running',
     runningHours: '0',
     lastMaintenance: '2026-11-20',
   };
 };
-
-const formatDate = (iso) =>
-  iso
-    ? new Date(iso).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
-    : '—';
 
 const toIsoDateInput = (value) => {
   if (!value || value === '—') return '';
@@ -64,18 +74,17 @@ const toNumericHoursInput = (value) => {
   return digits || '0';
 };
 
-const formatNowDisplay = () =>
-  new Date().toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    year: 'numeric',
-    hour: '2-digit',
-    minute: '2-digit',
-  });
-
 const MachineStatus = () => {
   const navigate = useNavigate();
-  const { machines, addMachine, updateMachine, machineChecksheets } = useMachines();
+  const {
+    machines,
+    isMachinesLoading,
+    machinesError,
+    refreshMachines,
+    addMachine,
+    updateMachine,
+    machineChecksheets,
+  } = useMachines();
   const { hasPermission } = useAuth();
   const canAddMachine = hasPermission('machines.add');
   const canEditMachine = hasPermission('machines.edit');
@@ -100,18 +109,61 @@ const MachineStatus = () => {
   const [editingMachineId, setEditingMachineId] = useState(null);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [formData, setFormData] = useState(() => emptyForm(machines));
+  const [modalError, setModalError] = useState('');
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const { notify } = useNotifications();
 
   const registerColumns = getRegisterColumns(typeFilter);
   const formHasField = (key) => (CATEGORY_FIELDS[formData.equipmentType] || []).includes(key);
 
-  const typeCounts = machines.reduce((acc, m) => {
-    acc[m.equipmentType] = (acc[m.equipmentType] || 0) + 1;
-    return acc;
-  }, {});
+  const { categoryOptions, formCategoryOptions } = (() => {
+    const map = new Map();
+    for (const canonical of EQUIPMENT_TYPES) {
+      map.set(normalizeCategoryKey(canonical), {
+        key: normalizeCategoryKey(canonical),
+        value: canonical,
+        label: canonical,
+        count: 0,
+      });
+    }
+    let uncategorizedCount = 0;
+    for (const m of machines) {
+      const cleaned = String(m.equipmentType ?? '').trim().replace(/\s+/g, ' ');
+      if (!cleaned) {
+        uncategorizedCount += 1;
+        continue;
+      }
+      const key = normalizeCategoryKey(cleaned);
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          value: cleaned,
+          label: cleaned,
+          count: 0,
+        });
+      }
+      map.get(key).count += 1;
+    }
+    const formList = Array.from(map.values()).map((c) => c.value);
+    const filterList = Array.from(map.values());
+    if (uncategorizedCount > 0) {
+      filterList.push({
+        key: '__uncategorized__',
+        value: '__UNCATEGORIZED__',
+        label: 'Uncategorized',
+        count: uncategorizedCount,
+      });
+    }
+    return { categoryOptions: filterList, formCategoryOptions: formList };
+  })();
 
   const filteredMachines = machines.filter((machine) => {
     const matchesStatus = statusFilter === 'All' || machine.status === statusFilter;
-    const matchesType = typeFilter === 'All' || machine.equipmentType === typeFilter;
+    const matchesType =
+      typeFilter === 'All' ||
+      (typeFilter === '__UNCATEGORIZED__'
+        ? !String(machine.equipmentType ?? '').trim()
+        : normalizeCategoryKey(machine.equipmentType) === normalizeCategoryKey(typeFilter));
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
@@ -140,13 +192,19 @@ const MachineStatus = () => {
   const handleOpenAddModal = () => {
     if (!canAddMachine) return;
     setEditingMachineId(null);
-    setFormData(emptyForm(machines, typeFilter === 'All' ? EQUIPMENT_TYPES[0] : typeFilter));
+    setModalError('');
+    const defaultCategory =
+      typeFilter === 'All' || typeFilter === '__UNCATEGORIZED__'
+        ? EQUIPMENT_TYPES[0]
+        : typeFilter;
+    setFormData(emptyForm(machines, defaultCategory));
     setIsMachineModalOpen(true);
   };
 
   const handleOpenEditModal = (machine) => {
     if (!canEditMachine || !machine) return;
     setEditingMachineId(machine.id);
+    setModalError('');
     setFormData({
       id: machine.id || '',
       name: machine.name || '',
@@ -159,6 +217,9 @@ const MachineStatus = () => {
       yearOfManufacture: machine.yearOfManufacture || '',
       installationDate: toIsoDateInput(machine.installationDate),
       maxLoad: machine.maxLoad || '',
+      machineSrNo: machine.machineSrNo || '',
+      approxCost: machine.approxCost !== null && machine.approxCost !== undefined ? String(machine.approxCost) : '',
+      remarks: machine.remarks || '',
       status: MACHINE_STATUSES.includes(machine.status) ? machine.status : 'Running',
       runningHours: toNumericHoursInput(machine.runningHours),
       lastMaintenance: toIsoDateInput(machine.lastMaintenance) || '2026-11-20',
@@ -169,6 +230,7 @@ const MachineStatus = () => {
   const handleCloseMachineModal = () => {
     setIsMachineModalOpen(false);
     setEditingMachineId(null);
+    setModalError('');
   };
 
   const handleTypeChange = (equipmentType) => {
@@ -186,73 +248,57 @@ const MachineStatus = () => {
     setFormData({ ...formData, equipmentType, id, category });
   };
 
-  const handleMachineFormSubmit = (e) => {
+  const handleMachineFormSubmit = async (e) => {
     e.preventDefault();
+    setModalError('');
 
-    const rawHrs = String(formData.runningHours).trim();
-    const formattedHours = rawHrs.toLowerCase().includes('hr')
-      ? rawHrs
-      : `${Number(rawHrs || 0).toLocaleString()} hrs`;
-
-    const formattedNow = formatNowDisplay();
-
-    if (editingMachineId) {
-      if (!canEditMachine) return;
-      const existingMachine = machines.find((m) => m.id === editingMachineId);
-      const nextLoad =
-        formData.status === 'Running'
-          ? existingMachine?.load && existingMachine.load !== '0%'
-            ? existingMachine.load
-            : '75%'
-          : '0%';
-
-      updateMachine(editingMachineId, {
-        name: formData.name.trim(),
-        equipmentType: formData.equipmentType,
-        category: formHasField('category') ? formData.category : '',
-        model: formData.model.trim(),
-        make: formData.make.trim(),
-        type: formData.type,
-        serialNo: formData.serialNo.trim(),
-        yearOfManufacture: formData.yearOfManufacture.trim(),
-        installationDate: formData.installationDate
-          ? formatDate(formData.installationDate)
-          : existingMachine?.installationDate || '—',
-        maxLoad: formData.maxLoad.trim(),
-        status: formData.status,
-        load: nextLoad,
-        runningHours: formattedHours,
-        lastMaintenance: formData.lastMaintenance
-          ? formatDate(formData.lastMaintenance)
-          : existingMachine?.lastMaintenance || '—',
-        lastUpdated: formattedNow,
-      });
-      handleCloseMachineModal();
-      return;
-    }
-
-    if (!canAddMachine) return;
-
-    addMachine({
-      id: formData.id.trim() || `${ID_PREFIX[formData.equipmentType]}-${machines.length + 1}`,
+    const payload = {
+      id: formData.id.trim().toUpperCase(),
       name: formData.name.trim(),
       equipmentType: formData.equipmentType,
       category: formHasField('category') ? formData.category : '',
+      machineSrNo: formData.machineSrNo?.trim() || '',
       model: formData.model.trim(),
       make: formData.make.trim(),
       type: formData.type,
       serialNo: formData.serialNo.trim(),
       yearOfManufacture: formData.yearOfManufacture.trim(),
-      installationDate: formatDate(formData.installationDate),
+      installationDate: formData.installationDate || '',
       maxLoad: formData.maxLoad.trim(),
+      approxCost: formData.approxCost?.trim() || null,
+      remarks: formData.remarks?.trim() || '',
       status: formData.status,
-      load: formData.status === 'Running' ? '75%' : '0%',
-      uptime: '—',
-      runningHours: formattedHours,
-      lastMaintenance: formatDate(formData.lastMaintenance),
-      lastUpdated: formattedNow,
-    });
-    handleCloseMachineModal();
+    };
+
+    setIsSubmitting(true);
+    try {
+      if (editingMachineId) {
+        if (!canEditMachine) return;
+        await updateMachine(editingMachineId, payload);
+        handleCloseMachineModal();
+        notify({
+          type: 'success',
+          title: 'Machine Updated',
+          message: `Machine ${editingMachineId} updated successfully.`,
+          route: '/machines',
+        });
+        return;
+      }
+
+      if (!canAddMachine) return;
+      const created = await addMachine(payload);
+      handleCloseMachineModal();
+      notify({
+        type: 'success',
+        title: 'Machine Created',
+        message: `Machine ${created?.id || payload.id} created successfully.`,
+        route: '/machines',
+      });
+    } catch (err) {
+      setModalError(err?.message || 'Failed to save machine record.');
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const pillCls = (active) =>
@@ -263,6 +309,21 @@ const MachineStatus = () => {
 
   return (
     <div className="space-y-5">
+      {machinesError && (
+        <div className="bg-[#feeceb] rounded-2xl border border-red-200 px-5 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-semibold text-[#b91c1c]">
+          <span className="flex items-center gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0" />
+            {machinesError}
+          </span>
+          <button
+            type="button"
+            onClick={refreshMachines}
+            className="px-3 py-1.5 rounded-xl bg-white border border-red-200 hover:bg-red-50 text-[#b91c1c] font-bold cursor-pointer self-start sm:self-auto"
+          >
+            Retry
+          </button>
+        </div>
+      )}
       {/* Role-Based Portal Checksheet Queue Banner */}
       {checksheetPerms.canEngineerReview && submittedCount > 0 && (
         <div className="bg-white rounded-2xl border border-[#fed7aa] px-5 py-3.5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -355,29 +416,28 @@ const MachineStatus = () => {
             )}
           </div>
 
-          {/* Equipment category tabs */}
-          <div className="flex flex-wrap items-center gap-1.5">
-            {['All', ...EQUIPMENT_TYPES].map((type) => (
-              <button
-                key={type}
-                type="button"
-                onClick={() => setTypeFilter(type)}
-                className={pillCls(typeFilter === type).replace('bg-[#0b57d0]', 'bg-[#0f172a]')}
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
+            <div className="flex flex-col sm:flex-row sm:items-center gap-2.5 flex-1">
+              <SearchInput
+                value={searchQuery}
+                onChange={setSearchQuery}
+                placeholder="Search ID, machine name, model, make, serial..."
+                className="w-full sm:w-72"
+              />
+              <select
+                value={typeFilter}
+                onChange={(e) => setTypeFilter(e.target.value)}
+                aria-label="Filter by machine category"
+                className="h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-bold text-[#0f172a] focus:outline-none focus:border-[#0b57d0] cursor-pointer sm:w-64"
               >
-                {type === 'All'
-                  ? `All Machines (${machines.length})`
-                  : `${type} (${typeCounts[type] || 0})`}
-              </button>
-            ))}
-          </div>
-
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-            <SearchInput
-              value={searchQuery}
-              onChange={setSearchQuery}
-              placeholder="Search ID, machine name, model, make, serial..."
-              className="w-full sm:w-72"
-            />
+                <option value="All">All Categories ({machines.length})</option>
+                {categoryOptions.map((cat) => (
+                  <option key={cat.key} value={cat.value}>
+                    {cat.label} ({cat.count})
+                  </option>
+                ))}
+              </select>
+            </div>
 
             {/* Segmented Status Filter Pills */}
             <div className="flex flex-wrap items-center gap-1.5">
@@ -397,6 +457,12 @@ const MachineStatus = () => {
 
         {/* Table */}
         <div className="overflow-x-auto">
+          {isMachinesLoading ? (
+            <div className="py-14 flex flex-col items-center justify-center gap-2 text-xs font-semibold text-[#64748b]">
+              <Loader2 className="w-5 h-5 animate-spin text-[#0b57d0]" />
+              <span>Loading machines from database...</span>
+            </div>
+          ) : (
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#f8fafc] border-b border-[#f1f5f9] text-[11px] font-bold text-[#64748b] uppercase tracking-wider">
@@ -481,6 +547,7 @@ const MachineStatus = () => {
               )}
             </tbody>
           </table>
+          )}
         </div>
 
         <TablePagination
@@ -493,8 +560,13 @@ const MachineStatus = () => {
         />
       </section>
 
-      {/* Excel upload modal (UI only) */}
-      <ExcelUploadModal isOpen={isUploadModalOpen} onClose={() => setIsUploadModalOpen(false)} />
+      {/* Excel upload modal */}
+      <ExcelUploadModal
+        isOpen={isUploadModalOpen}
+        onClose={() => setIsUploadModalOpen(false)}
+        existingMachines={machines}
+        onImportSuccess={refreshMachines}
+      />
 
       {/* Add / Edit Machine Popup Form Modal */}
       <Modal
@@ -510,15 +582,21 @@ const MachineStatus = () => {
         scrollable
       >
         <form onSubmit={handleMachineFormSubmit} className="p-6 space-y-4 text-xs overflow-y-auto">
+          {modalError && (
+            <div className="p-3 rounded-xl bg-[#feeceb] border border-red-200 text-[#b91c1c] font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{modalError}</span>
+            </div>
+          )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Master List Section</label>
+              <label className="block font-bold text-[#334155] mb-1.5">Category *</label>
               <select
                 value={formData.equipmentType}
                 onChange={(e) => handleTypeChange(e.target.value)}
                 className={inputCls}
               >
-                {EQUIPMENT_TYPES.map((t) => (
+                {formCategoryOptions.map((t) => (
                   <option key={t} value={t}>
                     {t}
                   </option>
@@ -689,6 +767,31 @@ const MachineStatus = () => {
             </div>
           </div>
 
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">Machine SR No (Client Ref)</label>
+              <input
+                type="text"
+                value={formData.machineSrNo || ''}
+                onChange={(e) => setFormData({ ...formData, machineSrNo: e.target.value })}
+                placeholder="e.g. SR-01"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">Approx. Cost</label>
+              <input
+                type="number"
+                step="0.01"
+                min="0"
+                value={formData.approxCost || ''}
+                onChange={(e) => setFormData({ ...formData, approxCost: e.target.value })}
+                placeholder="Optional numeric cost"
+                className={inputCls}
+              />
+            </div>
+          </div>
+
           <div className="pt-2 flex items-center justify-end gap-2.5">
             <button
               type="button"
@@ -699,9 +802,10 @@ const MachineStatus = () => {
             </button>
             <button
               type="submit"
-              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+              disabled={isSubmitting}
+              className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] disabled:opacity-60 text-white font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
             >
-              {editingMachineId ? 'Update Machine' : 'Save Machine'}
+              {isSubmitting ? 'Saving...' : editingMachineId ? 'Update Machine' : 'Save Machine'}
             </button>
           </div>
         </form>

@@ -11,9 +11,7 @@ import {
   ShieldCheck,
   RefreshCw,
   AlertCircle,
-  CheckCircle2,
   Loader2,
-  X,
 } from 'lucide-react';
 import {
   getRoles,
@@ -23,6 +21,7 @@ import {
   updateRole,
   deleteRole,
 } from './roleService';
+import { useNotifications } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import Modal from '../../components/common/Modal';
 
@@ -77,6 +76,7 @@ const roleAccentStyle = (roleName) => {
 
 const RolesPermissions = () => {
   const { hasPermission } = useAuth();
+  const { notify } = useNotifications();
   const canManageRoles = hasPermission('admin.manage_roles');
 
   // Live backend state
@@ -85,7 +85,6 @@ const RolesPermissions = () => {
   const [totalPermissions, setTotalPermissions] = useState(0);
   const [isLoading, setIsLoading] = useState(() => canManageRoles);
   const [pageError, setPageError] = useState('');
-  const [feedback, setFeedback] = useState(null); // { type: 'success' | 'error', message: string }
 
   // View Permissions Modal State
   const [viewingRole, setViewingRole] = useState(null);
@@ -364,10 +363,12 @@ const RolesPermissions = () => {
 
       await refreshRolesList();
       setIsEditorOpen(false);
-      setFeedback({
+      notify({
         type: 'success',
+        title: 'Role Created',
         message:
           response?.message || `Role "${trimmedName}" created successfully.`,
+        route: '/admin/roles',
       });
     } catch (error) {
       setFormError(formatApiError(error, 'Failed to create role.'));
@@ -400,11 +401,13 @@ const RolesPermissions = () => {
       await refreshRolesList();
       setIsConfirmOpen(false);
       setIsEditorOpen(false);
-      setFeedback({
+      notify({
         type: 'success',
+        title: 'Role Updated',
         message:
           response?.message ||
           `Role "${isNameLocked ? editingRole.name : trimmedName}" updated successfully.`,
+        route: '/admin/roles',
       });
     } catch (error) {
       setIsConfirmOpen(false);
@@ -435,11 +438,13 @@ const RolesPermissions = () => {
     try {
       const response = await deleteRole(deletingRole.roleId);
       await refreshRolesList();
-      setFeedback({
+      notify({
         type: 'success',
+        title: 'Role Deleted',
         message:
           response?.message ||
           `Role "${deletingRole.name}" deleted successfully.`,
+        route: '/admin/roles',
       });
       setDeletingRole(null);
     } catch (error) {
@@ -581,34 +586,6 @@ const RolesPermissions = () => {
           <span>Add New Role</span>
         </button>
       </section>
-
-      {/* Operation Feedback Banner */}
-      {feedback && (
-        <div
-          className={`rounded-2xl border px-4 py-3 text-xs font-semibold flex items-center justify-between gap-3 ${
-            feedback.type === 'success'
-              ? 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
-              : 'bg-[#feeceb] border-[#fecaca] text-[#b91c1c]'
-          }`}
-        >
-          <div className="flex items-center gap-2">
-            {feedback.type === 'success' ? (
-              <CheckCircle2 className="w-4 h-4 shrink-0" />
-            ) : (
-              <AlertCircle className="w-4 h-4 shrink-0" />
-            )}
-            <span>{feedback.message}</span>
-          </div>
-          <button
-            type="button"
-            onClick={() => setFeedback(null)}
-            aria-label="Dismiss notification"
-            className="p-1 rounded-lg hover:bg-black/5 transition-colors cursor-pointer"
-          >
-            <X className="w-3.5 h-3.5" />
-          </button>
-        </div>
-      )}
 
       {/* Loading / Error / Empty / Role Cards Grid */}
       {isLoading ? (

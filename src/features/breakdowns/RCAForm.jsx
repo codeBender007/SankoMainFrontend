@@ -4,12 +4,12 @@ import {
   ArrowLeft,
   Save,
   Send,
-  CheckCircle2,
   Lock,
   AlertTriangle,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
+import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import {
   calculateDowntimeMinutes,
@@ -48,6 +48,7 @@ const RCAForm = () => {
   const breakdownIdParam = searchParams.get('breakdownId');
 
   const { user, hasPermission } = useAuth();
+  const { notify } = useNotifications();
   const {
     breakdowns,
     rcaEligibleBreakdowns,
@@ -75,7 +76,6 @@ const RCAForm = () => {
     return null;
   });
 
-  const [feedbackMsg, setFeedbackMsg] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   if (!breakdown || !formData) {
@@ -116,9 +116,12 @@ const RCAForm = () => {
     setErrorMsg('');
     const saved = saveRcaReport(formData, 'Draft');
     setFormData(saved);
-    setFeedbackMsg(
-      `Draft saved successfully (${saved.rcaId}). You can continue editing before submission.`
-    );
+    notify({
+      type: 'info',
+      title: 'RCA Draft Saved',
+      message: `Draft saved successfully (${saved.rcaId}). You can continue editing before submission.`,
+      route: '/breakdowns/rca',
+    });
   };
 
   const handleSubmitRca = (e) => {
@@ -139,9 +142,13 @@ const RCAForm = () => {
     setErrorMsg('');
     const submitted = saveRcaReport(formData, 'Submit');
     setFormData(submitted);
-    setFeedbackMsg(
-      `RCA Report ${submitted.rcaId} submitted successfully. Status changed to Pending Admin Review and the form is now read-only.`
-    );
+    notify({
+      type: 'success',
+      title: 'RCA Report Submitted',
+      message: `RCA Report ${submitted.rcaId} submitted for Admin review.`,
+      roles: ['Engineer', 'Admin'],
+      route: '/breakdowns/rca',
+    });
   };
 
   return (
@@ -169,13 +176,7 @@ const RCAForm = () => {
         </div>
       </div>
 
-      {/* Confirmation / Read-only / Error Banners */}
-      {feedbackMsg && (
-        <div className="p-4 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold flex items-center gap-2.5">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedbackMsg}</span>
-        </div>
-      )}
+      {/* Error Banner */}
 
       {errorMsg && (
         <div className="p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2.5">

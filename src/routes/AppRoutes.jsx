@@ -1,4 +1,4 @@
-import { Routes, Route, useNavigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { ShieldAlert, ArrowLeft } from 'lucide-react';
 import ProtectedRoute from './ProtectedRoute';
 import DashboardLayout from '../components/layout/DashboardLayout';
@@ -10,8 +10,6 @@ import Dashboard from '../features/dashboard/Dashboard';
 import MachineStatus from '../features/machines/MachineStatus';
 import MachineDetails from '../features/machines/MachineDetails';
 import DailyChecksheet from '../features/machines/DailyChecksheet';
-import MachineInspectionSchedule from '../features/machines/MachineInspectionSchedule';
-import MachineInspectionHistory from '../features/machines/MachineInspectionHistory';
 import PMChecksheet from '../features/machines/PMChecksheet';
 import BreakdownManagement from '../features/breakdowns/BreakdownManagement';
 import RCAManagement from '../features/breakdowns/RCAManagement';
@@ -20,7 +18,7 @@ import RCAReportView from '../features/breakdowns/RCAReportView';
 import ProductionMonitoring from '../features/production/ProductionMonitoring';
 import ProductionPlan from '../features/production/ProductionPlan';
 import PMCalendar from '../features/maintenance/PMCalendar';
-import PMHistory from '../features/maintenance/PMHistory';
+import MaintenanceHistory from '../features/maintenance/MaintenanceHistory';
 import PMFailureReview from '../features/maintenance/PMFailureReview';
 import PMFailureReportView from '../features/maintenance/PMFailureReportView';
 import SparePartsInventory from '../features/inventory/SparePartsInventory';
@@ -28,6 +26,10 @@ import ToolManagement from '../features/tools/ToolManagement';
 import ToolDetails from '../features/tools/ToolDetails';
 import UserManagement from '../features/users/UserManagement';
 import RolesPermissions from '../features/roles/RolesPermissions';
+import MouldStatus from '../features/assets/moulds/MouldStatus';
+import MouldDetails from '../features/assets/moulds/MouldDetails';
+import MouldBreakdownPage from '../features/assets/moulds/MouldBreakdownPage';
+import MouldRCAPage from '../features/assets/moulds/MouldRCAPage';
 
 // Route-level permission guard driven by backend permissions in AuthContext
 const PermissionRoute = ({ permission, anyPermissions, children }) => {
@@ -66,6 +68,18 @@ const PermissionRoute = ({ permission, anyPermissions, children }) => {
   );
 };
 
+const InspectionHistoryRedirect = () => {
+  const { search } = useLocation();
+  const sourceParams = new URLSearchParams(search);
+  const nextParams = new URLSearchParams();
+  nextParams.set('tab', 'inspection');
+  const machineId = sourceParams.get('machineId');
+  if (machineId) {
+    nextParams.set('machineId', machineId);
+  }
+  return <Navigate to={`/maintenance/history?${nextParams.toString()}`} replace />;
+};
+
 const AppRoutes = () => (
   <Routes>
     {/* Public Login Routes */}
@@ -80,6 +94,45 @@ const AppRoutes = () => (
           element={
             <PermissionRoute permission="dashboard.view">
               <Dashboard />
+            </PermissionRoute>
+          }
+        />
+        {/* Asset Management - Moulds Management */}
+        <Route
+          path="/assets/moulds"
+          element={
+            <PermissionRoute
+              anyPermissions={['machines.view_status', 'inventory.view_tools']}
+            >
+              <MouldStatus />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/assets/moulds/details"
+          element={
+            <PermissionRoute
+              anyPermissions={['machines.view_status', 'inventory.view_tools']}
+            >
+              <MouldDetails />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/assets/moulds/breakdowns"
+          element={
+            <PermissionRoute permission="breakdowns.view">
+              <MouldBreakdownPage />
+            </PermissionRoute>
+          }
+        />
+        <Route
+          path="/assets/moulds/rca"
+          element={
+            <PermissionRoute
+              anyPermissions={['breakdowns.submit_rca', 'breakdowns.close']}
+            >
+              <MouldRCAPage />
             </PermissionRoute>
           }
         />
@@ -103,7 +156,7 @@ const AppRoutes = () => (
           path="/machines/inspection-schedule"
           element={
             <PermissionRoute permission="inspections.view">
-              <MachineInspectionSchedule />
+              <Navigate to="/pm/calendar?tab=inspection" replace />
             </PermissionRoute>
           }
         />
@@ -119,7 +172,7 @@ const AppRoutes = () => (
           path="/machines/inspection-history"
           element={
             <PermissionRoute permission="inspections.view">
-              <MachineInspectionHistory />
+              <InspectionHistoryRedirect />
             </PermissionRoute>
           }
         />
@@ -186,7 +239,7 @@ const AppRoutes = () => (
         <Route
           path="/pm/calendar"
           element={
-            <PermissionRoute permission="pm.view_calendar">
+            <PermissionRoute anyPermissions={['pm.view_calendar', 'inspections.view']}>
               <PMCalendar />
             </PermissionRoute>
           }
@@ -200,10 +253,18 @@ const AppRoutes = () => (
           }
         />
         <Route
+          path="/maintenance/history"
+          element={
+            <PermissionRoute anyPermissions={['inspections.view', 'pm.view_history']}>
+              <MaintenanceHistory />
+            </PermissionRoute>
+          }
+        />
+        <Route
           path="/pm/history"
           element={
             <PermissionRoute permission="pm.view_history">
-              <PMHistory />
+              <Navigate to="/maintenance/history?tab=pm" replace />
             </PermissionRoute>
           }
         />

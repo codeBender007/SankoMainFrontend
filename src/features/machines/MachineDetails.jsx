@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { useSearchParams, useLocation, useNavigate } from 'react-router-dom';
 import {
   Cpu,
@@ -20,6 +21,7 @@ import {
   auxiliarySpecs,
   machineMaintenanceHistory,
   machineRecentBreakdowns,
+  machineService,
 } from './machineService';
 import { useMachines } from '../../context/MachineContext';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -76,8 +78,29 @@ const MachineDetails = () => {
   const { machines } = useMachines();
 
   const allProfiles = machines.map(buildMachineProfile);
-  const queryId = searchParams.get('id') || location.state?.machine?.id || 'IMM-01';
+  const queryId = searchParams.get('id') || location.state?.machine?.id || machines[0]?.id || 'IMM-01';
+  const [fetchedMachine, setFetchedMachine] = useState(null);
+
+  useEffect(() => {
+    let active = true;
+    if (!queryId) return undefined;
+    machineService
+      .fetchMachineById(queryId)
+      .then((res) => {
+        if (active && res) setFetchedMachine(res);
+      })
+      .catch(() => {
+        // Fallback to list/state profile if single-record fetch is unavailable
+      });
+    return () => {
+      active = false;
+    };
+  }, [queryId]);
+
   const matchedProfile =
+    (fetchedMachine && fetchedMachine.id === queryId
+      ? buildMachineProfile(fetchedMachine)
+      : null) ||
     allProfiles.find((m) => m.id === queryId) ||
     (location.state?.machine ? buildMachineProfile(location.state.machine) : null) ||
     allProfiles[0] ||

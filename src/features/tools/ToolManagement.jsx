@@ -8,6 +8,7 @@ import {
   MapPin,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
@@ -62,6 +63,7 @@ const loadInitialTools = () => {
 
 const ToolManagement = () => {
   const { hasPermission } = useAuth();
+  const { notify } = useNotifications();
   const [tools, setTools] = useState(loadInitialTools);
 
   useEffect(() => {
@@ -248,6 +250,13 @@ const ToolManagement = () => {
     }
 
     setIsToolFormOpen(false);
+    notify({
+      type: 'success',
+      title: isEditMode ? 'Tool Updated' : 'Tool Added',
+      message: `${normalizedTool.toolId} (${normalizedTool.toolName}) ${isEditMode ? 'updated' : 'added to tool register'}.`,
+      roles: ['Admin', 'Engineer', 'Technician'],
+      route: '/inventory/tools',
+    });
   };
 
   return (

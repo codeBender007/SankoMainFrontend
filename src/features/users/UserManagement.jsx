@@ -23,6 +23,7 @@ import {
   updateUserStatus,
 } from './userService';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
@@ -84,6 +85,7 @@ const emptyFormState = {
 const UserManagement = () => {
   const navigate = useNavigate();
   const { logout } = useAuth();
+  const { notify } = useNotifications();
 
   const [users, setUsers] = useState([]);
   const [roles, setRoles] = useState([]);
@@ -326,6 +328,13 @@ const UserManagement = () => {
         await refreshUsersList(
           selectedUser?.userId === formData.userId ? formData.userId : null
         );
+        notify({
+          type: 'success',
+          title: 'User Updated',
+          message: `User "${trimmedName}" updated successfully.`,
+          roles: ['Admin'],
+          route: '/admin/users',
+        });
       } else {
         await createUser({
           employeeCode: trimmedCode,
@@ -339,6 +348,13 @@ const UserManagement = () => {
           status: formData.status,
         });
         await refreshUsersList();
+        notify({
+          type: 'success',
+          title: 'User Created',
+          message: `User "${trimmedName}" (${trimmedCode}) created successfully.`,
+          roles: ['Admin'],
+          route: '/admin/users',
+        });
       }
 
       setIsFormModalOpen(false);

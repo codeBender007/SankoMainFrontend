@@ -598,3 +598,19 @@ export const PM_REVISION_ROWS = [
     revDate: '14.09.2025',
   },
 ];
+
+export const ALLOWED_PM_FREQUENCIES = ['Quarterly', 'Half-Yearly', 'Yearly'];
+
+export const PM_FREQUENCY_CODE_MAP = {
+  quarterly: 'Q',
+  'half-yearly': 'H',
+  'half yearly': 'H',
+  yearly: 'Y',
+};
+
+export const getPmChecksheetRowsForFrequency = (frequency) => {
+  if (!frequency) return PM_CHECKSHEET_ROWS;
+  const code = PM_FREQUENCY_CODE_MAP[String(frequency).trim().toLowerCase()];
+  if (!code) return [];
+  return PM_CHECKSHEET_ROWS.filter((row) => row.freq === code);
+};

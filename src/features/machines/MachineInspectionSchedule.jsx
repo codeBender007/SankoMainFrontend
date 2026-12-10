@@ -8,13 +8,13 @@ import {
   RotateCcw,
   ClipboardCheck,
   AlertTriangle,
-  CheckCircle2,
   ArrowUpRight,
   Calendar,
   History,
 } from 'lucide-react';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import { getUsers } from '../users/userService';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
@@ -38,11 +38,17 @@ import {
 const inputCls =
   'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
 
-const buildInitialForm = (machines, technicians) => ({
-  machineId: machines[0]?.id || '',
-  technicianKey: technicians[0]?.key || '',
+const buildInitialForm = (
+  machines = [],
+  technicians = [],
+  engineers = [],
+  defaultEngineerKey = ''
+) => ({
+  machineId: machines?.[0]?.id || '',
+  technicianKey: technicians?.[0]?.key || '',
   manualTechnicianName: '',
   manualTechnicianCode: '',
+  engineerKey: defaultEngineerKey || engineers?.[0]?.key || '',
   frequency: 'Daily',
   weeklyDay: 1,
   monthlyDate: 1,
@@ -62,11 +68,26 @@ const MachineInspectionSchedule = () => {
     updateInspectionSchedule,
     toggleInspectionScheduleStatus,
   } = useMachines();
-  const { user, hasPermission } = useAuth();
+  const { user, activeRole, hasPermission } = useAuth();
+  const { notify } = useNotifications();
 
   const perms = getMachineChecksheetPermissions(hasPermission);
   const isTechnicianOnly = perms.canFillAndSubmit && !perms.canManageSchedules;
   const canAccessScheduleTab = perms.canManageSchedules || perms.canFillAndSubmit;
+  const normalizedRole = String(activeRole || user?.role || user?.roleName || '')
+    .trim()
+    .toLowerCase();
+  const isLoggedInEngineer = normalizedRole === 'engineer';
+  const loggedInEngineerId = user?.userId || user?.id || null;
+  const loggedInEngineerCode = String(user?.employeeCode || '').trim();
+  const loggedInEngineerName = String(
+    user?.fullName || user?.name || loggedInEngineerCode || ''
+  ).trim();
+  const loggedInEngineerKey = loggedInEngineerCode
+    ? `code:${loggedInEngineerCode.toLowerCase()}`
+    : loggedInEngineerName
+      ? `name:${loggedInEngineerName.toLowerCase()}`
+      : '';
 
   // Primary page tabs: 'schedule' (Schedule Machine Inspection) | 'history' (Inspection History)
   const rawTabParam = searchParams.get('tab');
@@ -88,10 +109,13 @@ const MachineInspectionSchedule = () => {
   // Sub-view inside Tab 1: 'schedules' | 'tasks'
   const [activeTab, setActiveTab] = useState(isTechnicianOnly ? 'tasks' : 'schedules');
 
-  // Dynamic Technicians from authenticated backend user directory (no hardcoding)
+  // Dynamic Technicians & Engineers from authenticated backend user directory (no hardcoding)
   const [backendTechnicians, setBackendTechnicians] = useState([]);
   const [isLoadingTechnicians, setIsLoadingTechnicians] = useState(false);
   const [technicianLoadNote, setTechnicianLoadNote] = useState('');
+  const [backendEngineers, setBackendEngineers] = useState([]);
+  const [isLoadingEngineers, setIsLoadingEngineers] = useState(false);
+  const [engineerLoadNote, setEngineerLoadNote] = useState('');
 
   useEffect(() => {
     if (!perms.canManageSchedules) return undefined;
@@ -141,6 +165,95 @@ const MachineInspectionSchedule = () => {
     };
   }, [perms.canManageSchedules]);
 
+  useEffect(() => {
+    if (!perms.canManageSchedules) return undefined;
+    let isMounted = true;
+
+    const loadEngineers = async () => {
+      setIsLoadingEngineers(true);
+      setEngineerLoadNote('');
+      try {
+        const users = await getUsers({ role: 'Engineer', status: 'Active' });
+        if (!isMounted) return;
+        const normalized = users
+          .filter((u) => {
+            const roleName = String(u.roleName || u.role || '').trim().toLowerCase();
+            const statusVal = String(u.status || '').trim().toLowerCase();
+            const isActiveUser = (!statusVal || statusVal === 'active') && u.isActive !== false;
+            return (!roleName || roleName === 'engineer') && isActiveUser;
+          })
+          .map((u) => {
+            const code = String(u.employeeCode || '').trim();
+            const name = String(u.fullName || u.name || code).trim();
+            return {
+              key: code ? `code:${code.toLowerCase()}` : `name:${name.toLowerCase()}`,
+              id: u.userId || u.id || null,
+              employeeCode: code,
+              name,
+            };
+          });
+        setBackendEngineers(normalized);
+        if (normalized.length === 0 && !isLoggedInEngineer) {
+          setEngineerLoadNote('No active Engineer accounts found in User Management.');
+        }
+      } catch {
+        if (!isMounted) return;
+        setBackendEngineers([]);
+        if (!isLoggedInEngineer) {
+          setEngineerLoadNote('Unable to load Engineers from User Management API.');
+        }
+      } finally {
+        if (isMounted) setIsLoadingEngineers(false);
+      }
+    };
+
+    loadEngineers();
+    return () => {
+      isMounted = false;
+    };
+  }, [perms.canManageSchedules, isLoggedInEngineer]);
+
+  // Merge backend Engineers with any Engineers already assigned in persisted schedules
+  const engineerOptions = useMemo(() => {
+    const map = new Map();
+    for (const eng of backendEngineers) {
+      map.set(eng.key, eng);
+    }
+    if (isLoggedInEngineer && loggedInEngineerKey && !map.has(loggedInEngineerKey)) {
+      map.set(loggedInEngineerKey, {
+        key: loggedInEngineerKey,
+        id: loggedInEngineerId,
+        employeeCode: loggedInEngineerCode,
+        name: loggedInEngineerName,
+      });
+    }
+    for (const sch of inspectionSchedules) {
+      const code = String(sch.engineerCode || '').trim();
+      const name = String(sch.engineerName || '').trim();
+      if (!name && !code) continue;
+      const key = code
+        ? `code:${code.toLowerCase()}`
+        : `name:${name.toLowerCase()}`;
+      if (!map.has(key)) {
+        map.set(key, {
+          key,
+          id: sch.engineerId || null,
+          employeeCode: code,
+          name: name || code,
+        });
+      }
+    }
+    return Array.from(map.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [
+    backendEngineers,
+    inspectionSchedules,
+    isLoggedInEngineer,
+    loggedInEngineerKey,
+    loggedInEngineerId,
+    loggedInEngineerCode,
+    loggedInEngineerName,
+  ]);
+
   // Merge backend Technicians with any Technicians already assigned in persisted schedules
   const technicianOptions = useMemo(() => {
     const map = new Map();
@@ -178,10 +291,14 @@ const MachineInspectionSchedule = () => {
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingScheduleId, setEditingScheduleId] = useState(null);
   const [formData, setFormData] = useState(() =>
-    buildInitialForm(machines, technicianOptions)
+    buildInitialForm(
+      machines,
+      technicianOptions,
+      engineerOptions,
+      isLoggedInEngineer ? loggedInEngineerKey : ''
+    )
   );
   const [formError, setFormError] = useState('');
-  const [pageBanner, setPageBanner] = useState(null);
 
   // Role-scoped schedules & tasks (Technician sees ONLY their own assignments)
   const roleScopedSchedules = useMemo(() => {
@@ -325,7 +442,14 @@ const MachineInspectionSchedule = () => {
   const handleOpenCreateModal = () => {
     if (!perms.canManageSchedules) return;
     setEditingScheduleId(null);
-    setFormData(buildInitialForm(machines, technicianOptions));
+    setFormData(
+      buildInitialForm(
+        machines,
+        technicianOptions,
+        engineerOptions,
+        isLoggedInEngineer ? loggedInEngineerKey : ''
+      )
+    );
     setFormError('');
     setIsModalOpen(true);
   };
@@ -340,12 +464,23 @@ const MachineInspectionSchedule = () => {
         ? `name:${name.toLowerCase()}`
         : '';
 
+    const engCode = String(sch.engineerCode || '').trim();
+    const engName = String(sch.engineerName || '').trim();
+    const engKey = isLoggedInEngineer
+      ? loggedInEngineerKey
+      : engCode
+        ? `code:${engCode.toLowerCase()}`
+        : engName
+          ? `name:${engName.toLowerCase()}`
+          : '';
+
     setEditingScheduleId(sch.scheduleId);
     setFormData({
       machineId: sch.machineId,
       technicianKey: key,
       manualTechnicianName: name,
       manualTechnicianCode: code,
+      engineerKey: engKey,
       frequency: sch.frequency,
       weeklyDay: sch.weeklyDay ?? 1,
       monthlyDate: sch.monthlyDate ?? 1,
@@ -394,12 +529,23 @@ const MachineInspectionSchedule = () => {
       return;
     }
 
+    const resolvedEngineer = isLoggedInEngineer
+      ? {
+          id: loggedInEngineerId,
+          employeeCode: loggedInEngineerCode,
+          name: loggedInEngineerName,
+        }
+      : engineerOptions.find((eng) => eng.key === formData.engineerKey) || null;
+
     const payload = {
       machineId: selectedMachine.id,
       machineName: selectedMachine.name,
       technicianId: resolvedTech.id || null,
       technicianCode: resolvedTech.employeeCode || '',
       technicianName: resolvedTech.name,
+      engineerId: resolvedEngineer?.id || null,
+      engineerCode: resolvedEngineer?.employeeCode || '',
+      engineerName: resolvedEngineer?.name || '',
       frequency: formData.frequency,
       weeklyDay: formData.frequency === 'Weekly' ? Number(formData.weeklyDay) : null,
       monthlyDate:
@@ -419,11 +565,16 @@ const MachineInspectionSchedule = () => {
     }
 
     setIsModalOpen(false);
-    setPageBanner({
+    notify({
       type: 'success',
-      text: editingScheduleId
+      title: editingScheduleId
+        ? 'Inspection Schedule Updated'
+        : 'Inspection Schedule Created',
+      message: editingScheduleId
         ? `Updated inspection schedule ${result.schedule.scheduleId}.`
         : `Created ${result.schedule.frequency} inspection schedule ${result.schedule.scheduleId} for ${result.schedule.machineId}.`,
+      roles: ['Engineer', 'Technician', 'Admin'],
+      route: '/machines/inspection-schedule',
     });
   };
 
@@ -431,12 +582,20 @@ const MachineInspectionSchedule = () => {
     if (!perms.canManageSchedules) return;
     const result = toggleInspectionScheduleStatus(sch.scheduleId);
     if (!result.ok) {
-      setPageBanner({ type: 'error', text: result.error });
+      notify({
+        type: 'error',
+        title: 'Schedule Update Failed',
+        message: result.error || 'Could not update schedule status.',
+        route: '/machines/inspection-schedule',
+      });
       return;
     }
-    setPageBanner({
-      type: 'success',
-      text: `Schedule ${sch.scheduleId} is now ${result.schedule.isActive ? 'Active' : 'Inactive'}.`,
+    notify({
+      type: 'info',
+      title: 'Inspection Schedule Status Changed',
+      message: `Schedule ${sch.scheduleId} is now ${result.schedule.isActive ? 'Active' : 'Inactive'}.`,
+      roles: ['Engineer', 'Technician', 'Admin'],
+      route: '/machines/inspection-schedule',
     });
   };
 
@@ -522,31 +681,6 @@ const MachineInspectionSchedule = () => {
       {activePageTab === 'schedule' && canAccessScheduleTab && (
         <>
           <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 sm:p-6 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
-            {pageBanner && (
-          <div
-            className={`p-3.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-3 ${
-              pageBanner.type === 'error'
-                ? 'bg-[#feeceb] border-[#fecaca] text-[#b91c1c]'
-                : 'bg-[#e8f8ef] border-[#bbf7d0] text-[#15803d]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-2">
-              {pageBanner.type === 'error' ? (
-                <AlertTriangle className="w-4 h-4 shrink-0" />
-              ) : (
-                <CheckCircle2 className="w-4 h-4 shrink-0" />
-              )}
-              <span>{pageBanner.text}</span>
-            </span>
-            <button
-              type="button"
-              onClick={() => setPageBanner(null)}
-              className="text-[11px] underline cursor-pointer shrink-0"
-            >
-              Dismiss
-            </button>
-          </div>
-        )}
 
         {/* View Tabs & Filters */}
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 pt-1">
@@ -702,6 +836,9 @@ const MachineInspectionSchedule = () => {
                       <p className="font-semibold text-[#0f172a]">{sch.technicianName}</p>
                       {sch.technicianCode && (
                         <p className="text-[11px] text-[#64748b]">{sch.technicianCode}</p>
+                      )}
+                      {sch.engineerName && (
+                        <p className="text-[11px] text-[#475569]">Eng: {sch.engineerName}</p>
                       )}
                     </td>
                     <td className="py-3.5 px-4 whitespace-nowrap">
@@ -948,65 +1085,117 @@ const MachineInspectionSchedule = () => {
             </select>
           </div>
 
-          <div>
-            <label className="block font-bold text-[#334155] mb-1.5">
-              Assigned Technician *
-            </label>
-            {technicianOptions.length > 0 ? (
-              <select
-                required
-                value={formData.technicianKey}
-                onChange={(e) =>
-                  setFormData((prev) => ({ ...prev, technicianKey: e.target.value }))
-                }
-                className={inputCls}
-              >
-                <option value="">Select Technician</option>
-                {technicianOptions.map((tech) => (
-                  <option key={tech.key} value={tech.key}>
-                    {tech.name}
-                    {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
-                  </option>
-                ))}
-              </select>
-            ) : (
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <input
-                  type="text"
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Assigned Technician *
+              </label>
+              {technicianOptions.length > 0 ? (
+                <select
                   required
-                  value={formData.manualTechnicianName}
+                  value={formData.technicianKey}
                   onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      manualTechnicianName: e.target.value,
-                    }))
-                  }
-                  placeholder={
-                    isLoadingTechnicians
-                      ? 'Loading Technicians...'
-                      : 'Technician Full Name'
+                    setFormData((prev) => ({ ...prev, technicianKey: e.target.value }))
                   }
                   className={inputCls}
-                />
-                <input
-                  type="text"
-                  value={formData.manualTechnicianCode}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      manualTechnicianCode: e.target.value,
-                    }))
-                  }
-                  placeholder="Employee Code (optional)"
-                  className={inputCls}
-                />
-              </div>
-            )}
-            {technicianLoadNote && (
-              <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
-                {technicianLoadNote}
-              </p>
-            )}
+                >
+                  <option value="">Select Technician</option>
+                  {technicianOptions.map((tech) => (
+                    <option key={tech.key} value={tech.key}>
+                      {tech.name}
+                      {tech.employeeCode ? ` (${tech.employeeCode})` : ''}
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input
+                    type="text"
+                    required
+                    value={formData.manualTechnicianName}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        manualTechnicianName: e.target.value,
+                      }))
+                    }
+                    placeholder={
+                      isLoadingTechnicians
+                        ? 'Loading Technicians...'
+                        : 'Technician Full Name'
+                    }
+                    className={inputCls}
+                  />
+                  <input
+                    type="text"
+                    value={formData.manualTechnicianCode}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        manualTechnicianCode: e.target.value,
+                      }))
+                    }
+                    placeholder="Employee Code (optional)"
+                    className={inputCls}
+                  />
+                </div>
+              )}
+              {technicianLoadNote && (
+                <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
+                  {technicianLoadNote}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Assigned Engineer
+              </label>
+              {isLoggedInEngineer ? (
+                <>
+                  <input
+                    type="text"
+                    readOnly
+                    disabled
+                    value={
+                      loggedInEngineerCode
+                        ? `${loggedInEngineerName} (${loggedInEngineerCode})`
+                        : loggedInEngineerName
+                    }
+                    className="w-full h-10 px-3 bg-[#f1f5f9] border border-[#d6deeb] rounded-xl text-xs font-semibold text-[#475569] cursor-not-allowed"
+                  />
+                  <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
+                    Auto-assigned to logged-in Engineer.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <select
+                    value={formData.engineerKey}
+                    onChange={(e) =>
+                      setFormData((prev) => ({ ...prev, engineerKey: e.target.value }))
+                    }
+                    disabled={isLoadingEngineers && engineerOptions.length === 0}
+                    className={inputCls}
+                  >
+                    <option value="">
+                      {isLoadingEngineers ? 'Loading Engineers...' : 'Select Engineer'}
+                    </option>
+                    {engineerOptions.map((eng) => (
+                      <option key={eng.key} value={eng.key}>
+                        {eng.name}
+                        {eng.employeeCode ? ` (${eng.employeeCode})` : ''}
+                      </option>
+                    ))}
+                  </select>
+                  {engineerLoadNote && (
+                    <p className="mt-1.5 text-[11px] font-medium text-[#64748b]">
+                      {engineerLoadNote}
+                    </p>
+                  )}
+                </>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">

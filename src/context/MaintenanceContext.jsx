@@ -3,12 +3,25 @@ import {
   initialPmChecklists,
   createPmChecklistFromSchedule,
 } from '../features/maintenance/pmChecklistData';
+import { ALLOWED_PM_FREQUENCIES } from '../features/machines/pmChecksheetData';
 import { initialPmHistoryRecords } from '../features/maintenance/pmHistoryData';
 import { loadFromStorage, saveToStorage } from '../utils/storage';
 
 const PM_CHECKLISTS_STORAGE_KEY = 'sanko_gosei_pm_checklists_v1';
 
 const MaintenanceContext = createContext(null);
+
+const ALLOWED_PM_FREQ_MAP = {
+  quarterly: 'Quarterly',
+  'half-yearly': 'Half-Yearly',
+  'half yearly': 'Half-Yearly',
+  yearly: 'Yearly',
+};
+
+const normalizePmFrequency = (value) => {
+  const key = String(value || '').trim().toLowerCase();
+  return ALLOWED_PM_FREQ_MAP[key] || '';
+};
 
 const isValidChecklistRecord = (item) =>
   Boolean(
@@ -20,6 +33,10 @@ const isValidChecklistRecord = (item) =>
       Array.isArray(item.checklistItems)
   );
 
+const INITIAL_SEED_FREQ_BY_ID = new Map(
+  initialPmChecklists.map((item) => [item.pmId, item.frequency])
+);
+
 const loadInitialPmChecklists = () => {
   const stored = loadFromStorage(PM_CHECKLISTS_STORAGE_KEY, null);
   if (!Array.isArray(stored) || stored.length === 0) {
@@ -27,13 +44,29 @@ const loadInitialPmChecklists = () => {
   }
 
   const seen = new Set();
-  const valid = stored.filter((item) => {
-    if (!isValidChecklistRecord(item) || seen.has(item.pmId)) {
-      return false;
-    }
-    seen.add(item.pmId);
-    return true;
-  });
+  const valid = stored
+    .filter((item) => {
+      if (!isValidChecklistRecord(item) || seen.has(item.pmId)) {
+        return false;
+      }
+      seen.add(item.pmId);
+      return true;
+    })
+    .map((item) => {
+      const normalizedFreq = normalizePmFrequency(item.frequency);
+      if (normalizedFreq && ALLOWED_PM_FREQUENCIES.includes(normalizedFreq)) {
+        return normalizedFreq === item.frequency
+          ? item
+          : { ...item, frequency: normalizedFreq };
+      }
+      // Migrate known legacy seed records to their updated valid frequency;
+      // mark unknown stale records as 'Unassigned' without guessing an arbitrary frequency.
+      const seedFreq = INITIAL_SEED_FREQ_BY_ID.get(item.pmId);
+      return {
+        ...item,
+        frequency: seedFreq || 'Unassigned',
+      };
+    });
 
   return valid.length > 0 ? valid : initialPmChecklists;
 };
@@ -61,7 +94,10 @@ const toCalendarTasks = (checklists) =>
         ? c.pmSchedule.split('•')[1].trim()
         : '10:00',
     engineer: c.assignedEngineer,
+    assignedEngineerId: c.assignedEngineerId || null,
     assignedTechnician: c.assignedTechnician,
+    assignedTechnicianId: c.assignedTechnicianId || null,
+    assignedTechnicianCode: c.assignedTechnicianCode || '',
     status: c.status,
     notes: c.finalRemarks || '',
   }));
@@ -92,15 +128,21 @@ const toAdminFailureRecord = (checklist) => {
 
 const toPmHistory = (checklists) => {
   const checklistIds = new Set(checklists.map((c) => c.pmId));
-  const fromChecklists = checklists
+    const fromChecklists = checklists
     .filter(
       (c) =>
+        c.status === 'Submitted for Engineer Review' ||
+        c.status === 'Rework Required' ||
+        c.status === 'Pending Admin Approval' ||
         c.status === 'Completed' ||
         c.status === 'Failed / Pending Admin Review' ||
         c.status === 'Closed'
     )
     .map((c) => {
-      const hasFail = c.checklistItems.some((i) => i.result === 'Fail');
+      const hasFail =
+        c.hasFailures !== undefined
+          ? Boolean(c.hasFailures)
+          : c.checklistItems.some((i) => i.result === 'Fail');
       return {
         pmId: c.pmId,
         machineId: c.machineId,
@@ -116,6 +158,9 @@ const toPmHistory = (checklists) => {
         checklistResult: hasFail ? 'Fail' : 'Pass',
         pmStatus: c.status,
         technicianRemarks: c.finalRemarks,
+        reviewedBy: c.reviewedBy || '',
+        reviewedAt: c.reviewedAt || '',
+        engineerRemarks: c.engineerRemarks || '',
         adminRemarks: c.adminRemarks || '',
         closedBy: c.closedBy || '',
         closedAt: c.closedAt || '',
@@ -177,8 +222,10 @@ export const MaintenanceProvider = ({ children }) => {
       pmChecklists
         .filter(
           (c) =>
-            c.checklistItems.some((i) => i.result === 'Fail') &&
-            (c.status === 'Failed / Pending Admin Review' || c.status === 'Closed')
+            (c.hasFailures || c.checklistItems.some((i) => i.result === 'Fail')) &&
+            (c.status === 'Pending Admin Approval' ||
+              c.status === 'Failed / Pending Admin Review' ||
+              c.status === 'Closed')
         )
         .map(toAdminFailureRecord),
     [pmChecklists]
@@ -186,22 +233,45 @@ export const MaintenanceProvider = ({ children }) => {
 
   // Engineer schedules a new PM task from PM Calendar -> appears in assigned Technician's PM Checksheet
   const addPmTask = (newTask) => {
+    const normalizedFreq = normalizePmFrequency(newTask?.frequency);
+    if (!normalizedFreq || !ALLOWED_PM_FREQUENCIES.includes(normalizedFreq)) {
+      return {
+        ok: false,
+        error: `Invalid PM frequency '${newTask?.frequency || ''}'. Allowed frequencies: ${ALLOWED_PM_FREQUENCIES.join(', ')}.`,
+      };
+    }
     const normalizedTask = {
       ...newTask,
+      frequency: normalizedFreq,
       status: 'Scheduled',
       assignedTechnician: newTask.assignedTechnician || 'Suresh Nair',
     };
     const newChecklist = createPmChecklistFromSchedule(normalizedTask);
-    setPmChecklists((prev) => [
-      newChecklist,
-      ...prev.filter((c) => c.pmId !== newChecklist.pmId),
-    ]);
+    setPmChecklists((prev) => {
+      const next = [
+        newChecklist,
+        ...prev.filter((c) => c.pmId !== newChecklist.pmId),
+      ];
+      saveToStorage(PM_CHECKLISTS_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true, checklist: newChecklist };
   };
 
   // Engineer updates an existing PM schedule (date, time, frequency, assigned technician, notes)
   const updatePmTask = (pmId, updates) => {
-    setPmChecklists((prev) =>
-      prev.map((c) =>
+    let normalizedFreq;
+    if (updates?.frequency !== undefined) {
+      normalizedFreq = normalizePmFrequency(updates.frequency);
+      if (!normalizedFreq || !ALLOWED_PM_FREQUENCIES.includes(normalizedFreq)) {
+        return {
+          ok: false,
+          error: `Invalid PM frequency '${updates.frequency}'. Allowed frequencies: ${ALLOWED_PM_FREQUENCIES.join(', ')}.`,
+        };
+      }
+    }
+    setPmChecklists((prev) => {
+      const next = prev.map((c) =>
         c.pmId === pmId
           ? {
               ...c,
@@ -209,14 +279,31 @@ export const MaintenanceProvider = ({ children }) => {
               pmSchedule: `${updates.scheduledDate || c.scheduledDate}${
                 updates.scheduledTime ? ` • ${updates.scheduledTime}` : ''
               }`,
-              frequency: updates.frequency || c.frequency,
+              frequency: normalizedFreq || c.frequency,
               assignedTechnician: updates.assignedTechnician || c.assignedTechnician,
+              assignedTechnicianId:
+                updates.assignedTechnicianId !== undefined
+                  ? updates.assignedTechnicianId
+                  : c.assignedTechnicianId ?? null,
+              assignedTechnicianCode:
+                updates.assignedTechnicianCode !== undefined
+                  ? updates.assignedTechnicianCode
+                  : c.assignedTechnicianCode || '',
+              assignedEngineer:
+                updates.engineer !== undefined ? updates.engineer : c.assignedEngineer,
+              assignedEngineerId:
+                updates.engineerId !== undefined
+                  ? updates.engineerId
+                  : c.assignedEngineerId ?? null,
               finalRemarks:
                 updates.notes !== undefined ? updates.notes : c.finalRemarks,
             }
           : c
-      )
-    );
+      );
+      saveToStorage(PM_CHECKLISTS_STORAGE_KEY, next);
+      return next;
+    });
+    return { ok: true };
   };
 
   // Update checklist fields or Save as Draft (pmTasks derives updated status automatically)
@@ -226,11 +313,15 @@ export const MaintenanceProvider = ({ children }) => {
     );
   };
 
-  // Technician submits checklist -> Automatic Pass / Fail workflow
+  // Technician submits checklist -> Always routes to Engineer Review (both Pass and Fail)
   const submitPmChecklist = (pmId, submittedBy, submissionOverride = null) => {
     const target = pmChecklists.find((c) => c.pmId === pmId);
     if (!target) return null;
-    if (!['Scheduled', 'In Progress', 'Draft'].includes(target.status)) {
+    if (
+      !['Scheduled', 'In Progress', 'Draft', 'Rework Required'].includes(
+        target.status
+      )
+    ) {
       return null;
     }
 
@@ -256,7 +347,7 @@ export const MaintenanceProvider = ({ children }) => {
       submissionOverride?.hasFailures !== undefined
         ? Boolean(submissionOverride.hasFailures)
         : failedItems.length > 0;
-    const nextStatus = hasFailures ? 'Failed / Pending Admin Review' : 'Completed';
+    const nextStatus = 'Submitted for Engineer Review';
     const submitterName = submittedBy || target.assignedTechnician;
 
     const updatedChecklist = {
@@ -264,6 +355,7 @@ export const MaintenanceProvider = ({ children }) => {
       checklistItems: effectiveChecklistItems,
       finalRemarks: effectiveFinalRemarks,
       pmSheetData: effectiveSheetData,
+      hasFailures,
       status: nextStatus,
       submissionDate: nowTs,
       submittedBy: submitterName,
@@ -284,17 +376,63 @@ export const MaintenanceProvider = ({ children }) => {
     };
   };
 
-  // Admin closure (separate from Technician submission)
-  const closeFailedPmRecord = (pmId, adminRemarks, closedBy = 'Rajesh Kumar (Admin)') => {
+  // Engineer reviews submitted PM checklist -> Accept (Pending Admin Approval) or Request Rework (Rework Required)
+  const engineerReviewPmChecklist = (
+    pmId,
+    decision,
+    engineerRemarks = '',
+    reviewedBy = 'Engineer'
+  ) => {
     const target = pmChecklists.find((c) => c.pmId === pmId);
-    if (!target || target.status !== 'Failed / Pending Admin Review') {
+    if (!target || target.status !== 'Submitted for Engineer Review') {
+      return { ok: false, error: 'PM checksheet is not awaiting Engineer review.' };
+    }
+
+    const isRework = decision === 'rework';
+    const trimmedRemarks = String(engineerRemarks || '').trim();
+    if (isRework && !trimmedRemarks) {
+      return {
+        ok: false,
+        error: 'Please enter Engineer remarks explaining the required rework.',
+      };
+    }
+
+    const nowTs = formatNowTimestamp();
+    const nextStatus = isRework ? 'Rework Required' : 'Pending Admin Approval';
+    const updated = {
+      ...target,
+      status: nextStatus,
+      reviewedBy,
+      reviewedAt: nowTs,
+      engineerRemarks:
+        trimmedRemarks ||
+        (isRework ? 'Rework requested by Engineer.' : 'Reviewed and accepted by Engineer.'),
+      engineerDecision: isRework ? 'Rework Required' : 'Accepted',
+    };
+
+    setPmChecklists((prev) => prev.map((c) => (c.pmId === pmId ? updated : c)));
+    return { ok: true, status: nextStatus, checklist: updated };
+  };
+
+  // Admin final approval & closure (for both Pass and Fail after Engineer Review, plus legacy Failed queue)
+  const adminApproveClosePmChecklist = (
+    pmId,
+    adminRemarks = '',
+    closedBy = 'Admin'
+  ) => {
+    const target = pmChecklists.find((c) => c.pmId === pmId);
+    if (
+      !target ||
+      (target.status !== 'Pending Admin Approval' &&
+        target.status !== 'Failed / Pending Admin Review')
+    ) {
       return false;
     }
 
     const nowTs = formatNowTimestamp();
     const remarks =
-      adminRemarks.trim() ||
-      'Corrective action verified by Admin. Failed PM record formally closed.';
+      String(adminRemarks || '').trim() ||
+      'Approved and formally closed by Admin.';
 
     setPmChecklists((prev) =>
       prev.map((c) =>
@@ -305,6 +443,8 @@ export const MaintenanceProvider = ({ children }) => {
             adminRemarks: remarks,
             closedBy,
             closedAt: nowTs,
+            approvedBy: closedBy,
+            approvedAt: nowTs,
             pmSheetData: c.pmSheetData
               ? { ...c.pmSheetData, verifiedBy: closedBy }
               : c.pmSheetData,
@@ -314,6 +454,10 @@ export const MaintenanceProvider = ({ children }) => {
     );
     return true;
   };
+
+  // Admin closure helper (preserved for PMFailureReportView compatibility)
+  const closeFailedPmRecord = (pmId, adminRemarks, closedBy = 'Rajesh Kumar (Admin)') =>
+    adminApproveClosePmChecklist(pmId, adminRemarks, closedBy);
 
   return (
     <MaintenanceContext.Provider
@@ -326,6 +470,8 @@ export const MaintenanceProvider = ({ children }) => {
         updatePmTask,
         updatePmChecklist,
         submitPmChecklist,
+        engineerReviewPmChecklist,
+        adminApproveClosePmChecklist,
         closeFailedPmRecord,
       }}
     >

@@ -13,13 +13,14 @@ import {
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import StatusBadge from '../../components/common/StatusBadge';
 import {
   CHECKSHEET_META,
-  DAILY_CHECKSHEET_ITEMS,
-  CHECKSHEET_TRACKING_GROUPS,
   OBSERVATION_ROW_NUMBERS,
   CHECKSHEET_DAYS,
+  getChecksheetDataForFrequency,
+  getChecksheetTitleForFrequency,
 } from './checksheetData';
 import {
   CHECKSHEET_STATUS_VARIANTS,
@@ -62,6 +63,7 @@ const DailyChecksheet = () => {
     saveChecksheetDraft,
     submitMachineChecksheet,
     engineerApproveChecksheet,
+    engineerRequestRework,
     adminApproveChecksheet,
   } = useMachines();
   const { user, hasPermission } = useAuth();
@@ -172,6 +174,10 @@ const DailyChecksheet = () => {
   const activeFrequency =
     activeScheduleMeta?.frequency || persistedRecord?.frequency || frequencyParam || '';
 
+  const { items: visibleChecksheetItems, trackingGroups: visibleTrackingGroups } =
+    getChecksheetDataForFrequency(activeFrequency);
+
+  const { notify } = useNotifications();
   const draftSlotKey =
     persistedRecord?.recordId ||
     (activeScheduleMeta?.taskId
@@ -179,7 +185,6 @@ const DailyChecksheet = () => {
       : `new-${machineId || 'default'}`);
   const [workingEdits, setWorkingEdits] = useState({});
   const [remarksByRecord, setRemarksByRecord] = useState({});
-  const [feedbackBanner, setFeedbackBanner] = useState(null);
   const [validationError, setValidationError] = useState('');
 
   const baseSheet =
@@ -194,6 +199,7 @@ const DailyChecksheet = () => {
     }
     : {
       ...baseSheet,
+      frequency: baseSheet.frequency || activeFrequency,
       machineId: selectedMachine?.id || baseSheet.machineId,
       machineName: selectedMachine?.name || baseSheet.machineName,
     };
@@ -211,7 +217,7 @@ const DailyChecksheet = () => {
       );
   const isTechnicianEditable =
     perms.canFillAndSubmit &&
-    currentStatus === 'Draft' &&
+    (currentStatus === 'Draft' || currentStatus === 'Rework Required') &&
     isAssignedToCurrentTechnician;
   const canPerformEngineerReview =
     perms.canEngineerReview && currentStatus === 'Submitted';
@@ -239,7 +245,6 @@ const DailyChecksheet = () => {
   const updateWorkingSheet = (updater) => {
     if (!isTechnicianEditable) return;
     setValidationError('');
-    setFeedbackBanner(null);
     setWorkingEdits((prev) => {
       const latest = prev[draftSlotKey]
         ? { ...baseSheet, ...prev[draftSlotKey] }
@@ -327,7 +332,6 @@ const DailyChecksheet = () => {
       },
     }));
     setValidationError('');
-    setFeedbackBanner(null);
   };
 
   const handleSaveDraft = () => {
@@ -341,12 +345,29 @@ const DailyChecksheet = () => {
     if (saved?.recordId && saved.recordId !== recordIdParam) {
       setSearchParams(buildSheetSearchParams(saved.recordId));
     }
-    setFeedbackBanner(`Draft saved (${saved?.recordId || 'Draft'}).`);
+    notify({
+      type: 'info',
+      title: 'Checksheet Draft Saved',
+      message: `Draft saved (${saved?.recordId || 'Draft'}) for ${currentSheet.machineId || 'Machine'}.`,
+      route: '/pm/calendar?tab=inspection',
+    });
   };
 
   const handleSubmitChecksheet = () => {
     if (!isTechnicianEditable) return;
-    const markSummary = summarizeChecksheetMarks(currentSheet.marks);
+    if (visibleChecksheetItems.length === 0) {
+      setValidationError(
+        `No checklist points are configured for ${activeFrequency || 'this'} inspection.`
+      );
+      return;
+    }
+    const visibleSNoSet = new Set(visibleChecksheetItems.map((item) => String(item.sNo)));
+    const visibleMarks = Object.fromEntries(
+      Object.entries(currentSheet.marks || {}).filter(([key]) =>
+        visibleSNoSet.has(key.split('-')[0])
+      )
+    );
+    const markSummary = summarizeChecksheetMarks(visibleMarks);
     if (markSummary.totalMarked === 0) {
       setValidationError(
         'Please mark at least one checkpoint in the checksheet grid before submitting.'
@@ -364,23 +385,58 @@ const DailyChecksheet = () => {
       setSearchParams(buildSheetSearchParams(submitted.recordId));
     }
     setValidationError('');
-    setFeedbackBanner(`Checksheet ${submitted?.recordId || ''} submitted for Engineer review.`);
+    notify({
+      type: 'success',
+      title: 'Inspection Checksheet Submitted',
+      message: `Checksheet ${submitted?.recordId || ''} submitted for Engineer review.`,
+      roles: ['Technician', 'Engineer'],
+      route: '/machines/inspection-history',
+    });
   };
 
   const handleEngineerApprove = () => {
     if (!canPerformEngineerReview || !currentSheet.recordId) return;
     engineerApproveChecksheet(currentSheet.recordId, engineerRemarksInput, user);
     setValidationError('');
-    setFeedbackBanner(
-      `Checksheet ${currentSheet.recordId} approved by Engineer and sent for Admin final approval.`
-    );
+    notify({
+      type: 'success',
+      title: 'Checksheet Approved by Engineer',
+      message: `Checksheet ${currentSheet.recordId} approved by Engineer and sent for Admin final approval.`,
+      roles: ['Engineer', 'Admin'],
+      route: '/maintenance/history?tab=inspection',
+    });
+  };
+
+  const handleEngineerRequestRework = () => {
+    if (!canPerformEngineerReview || !currentSheet.recordId) return;
+    if (!String(engineerRemarksInput || '').trim()) {
+      setValidationError(
+        'Please enter Engineer remarks explaining the required rework before requesting rework.'
+      );
+      return;
+    }
+    engineerRequestRework(currentSheet.recordId, engineerRemarksInput, user);
+    setValidationError('');
+    notify({
+      type: 'warning',
+      title: 'Inspection Rework Requested',
+      message: `Checksheet ${currentSheet.recordId} returned to assigned Technician for rework.`,
+      roles: ['Technician', 'Engineer'],
+      route: '/pm/calendar?tab=inspection',
+    });
   };
 
   const handleAdminApproveClose = () => {
     if (!canPerformAdminApproval || !currentSheet.recordId) return;
     adminApproveChecksheet(currentSheet.recordId, adminRemarksInput, user);
     setValidationError('');
-    setFeedbackBanner(`Checksheet ${currentSheet.recordId} approved and closed.`);
+    notify({
+      type: 'success',
+      title: 'Checksheet Approved & Closed',
+      message: `Checksheet ${currentSheet.recordId} approved and closed.`,
+      roles: ['Admin', 'Engineer', 'Technician'],
+      route: '/machines/inspection-history',
+    });
   };
 
   const machineHeaderText = currentSheet.machineName
@@ -503,7 +559,7 @@ const DailyChecksheet = () => {
               <strong className="text-[#0b57d0]">
                 {activeFrequency || 'Unscheduled'}
               </strong>{' '}
-              ({DAILY_CHECKSHEET_ITEMS.length} checkpoints)
+              ({visibleChecksheetItems.length} checkpoints)
             </span>
             {activeScheduleMeta.scheduledDueDate && (
               <span>
@@ -527,6 +583,33 @@ const DailyChecksheet = () => {
               Read-only: assigned to {activeScheduleMeta.technicianName}
             </span>
           )}
+          {(currentSheet.reviewedBy || currentSheet.approvedBy) && (
+            <div className="flex flex-wrap items-center gap-3 text-[11px] text-[#475569] font-semibold mt-1 w-full">
+              {currentSheet.reviewedBy && (
+                <span>
+                  Engineer Review: <strong className="text-[#0f172a]">{currentSheet.reviewedBy}</strong>
+                  {currentSheet.reviewedAt ? ` (${currentSheet.reviewedAt})` : ''}
+                </span>
+              )}
+              {currentSheet.approvedBy && (
+                <span>
+                  Admin Approval: <strong className="text-[#0f172a]">{currentSheet.approvedBy}</strong>
+                  {currentSheet.approvedAt ? ` (${currentSheet.approvedAt})` : ''}
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+
+      {currentStatus === 'Rework Required' && (
+        <div className="p-3.5 rounded-xl bg-[#feeceb] border border-[#fecaca] text-xs text-[#991b1b] space-y-1 print:hidden">
+          <p className="font-extrabold">
+            Rework Requested by {currentSheet.reviewedBy || 'Engineer'}
+          </p>
+          <p className="font-medium">
+            {currentSheet.engineerRemarks || 'Please review and update the checksheet and re-submit.'}
+          </p>
         </div>
       )}
 
@@ -540,17 +623,27 @@ const DailyChecksheet = () => {
             type="text"
             value={engineerRemarksInput}
             onChange={(e) => setRoleRemark('engineerRemarks', e.target.value)}
-            placeholder="Optional Engineer review remarks..."
+            placeholder="Engineer review remarks (required for rework)..."
             className="flex-1 h-9 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-medium text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
           />
-          <button
-            type="button"
-            onClick={handleEngineerApprove}
-            className="h-9 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer shrink-0 self-end sm:self-auto"
-          >
-            <CheckCircle2 className="w-3.5 h-3.5" />
-            <span>Approve</span>
-          </button>
+          <div className="flex items-center gap-2 shrink-0 self-end sm:self-auto">
+            <button
+              type="button"
+              onClick={handleEngineerRequestRework}
+              className="h-9 px-3.5 rounded-xl bg-[#feeceb] hover:bg-[#fecaca] text-[#b91c1c] font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <RotateCcw className="w-3.5 h-3.5" />
+              <span>Request Rework</span>
+            </button>
+            <button
+              type="button"
+              onClick={handleEngineerApprove}
+              className="h-9 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white font-bold inline-flex items-center gap-1.5 transition-all cursor-pointer"
+            >
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              <span>Accept &amp; Send to Admin</span>
+            </button>
+          </div>
         </div>
       )}
 
@@ -574,13 +667,6 @@ const DailyChecksheet = () => {
             <CheckCircle2 className="w-3.5 h-3.5" />
             <span>Approve &amp; Close</span>
           </button>
-        </div>
-      )}
-
-      {feedbackBanner && (
-        <div className="p-3.5 rounded-xl bg-[#e8f8ef] border border-[#bbf7d0] text-[#15803d] text-xs font-bold flex items-center gap-2 print:hidden">
-          <CheckCircle2 className="w-4 h-4 shrink-0" />
-          <span>{feedbackBanner}</span>
         </div>
       )}
 
@@ -613,7 +699,7 @@ const DailyChecksheet = () => {
                   className="border border-[#1e293b] px-4 py-2 text-center align-middle"
                 >
                   <h2 className="text-xl font-extrabold tracking-wide text-[#000000]">
-                    {CHECKSHEET_META.title}
+                    {getChecksheetTitleForFrequency(activeFrequency)}
                   </h2>
                 </td>
                 <td className="w-64 border border-[#1e293b] px-2.5 py-0.5 font-medium text-[11px]">
@@ -669,28 +755,39 @@ const DailyChecksheet = () => {
               </tr>
             </thead>
             <tbody>
-              {DAILY_CHECKSHEET_ITEMS.map((item) => (
-                <tr
-                  key={item.sNo}
-                  className={item.highlightRow ? 'bg-[#ffff00]' : 'bg-white'}
-                >
-                  <td className="border border-[#1e293b] px-1.5 py-1 text-center font-medium">
-                    {item.sNo}
-                  </td>
-                  <td className="border border-[#1e293b] px-2 py-1 leading-snug">
-                    {item.checkpoint}
-                  </td>
-                  <td className="border border-[#1e293b] px-2 py-1 leading-snug">
-                    {item.specification}
-                  </td>
-                  <td className="border border-[#1e293b] px-2 py-1 leading-snug">
-                    {item.howToCheck}
-                  </td>
-                  <td className="border border-[#1e293b] px-2 py-1 leading-snug">
-                    {item.reactionPlan}
+              {visibleChecksheetItems.length === 0 ? (
+                <tr className="bg-white">
+                  <td
+                    colSpan={5}
+                    className="border border-[#1e293b] px-4 py-6 text-center text-[#64748b] font-semibold"
+                  >
+                    No checklist points are configured for &ldquo;{activeFrequency}&rdquo; inspection frequency.
                   </td>
                 </tr>
-              ))}
+              ) : (
+                visibleChecksheetItems.map((item) => (
+                  <tr
+                    key={item.sNo}
+                    className={item.highlightRow ? 'bg-[#ffff00]' : 'bg-white'}
+                  >
+                    <td className="border border-[#1e293b] px-1.5 py-1 text-center font-medium">
+                      {item.sNo}
+                    </td>
+                    <td className="border border-[#1e293b] px-2 py-1 leading-snug">
+                      {item.checkpoint}
+                    </td>
+                    <td className="border border-[#1e293b] px-2 py-1 leading-snug">
+                      {item.specification}
+                    </td>
+                    <td className="border border-[#1e293b] px-2 py-1 leading-snug">
+                      {item.howToCheck}
+                    </td>
+                    <td className="border border-[#1e293b] px-2 py-1 leading-snug">
+                      {item.reactionPlan}
+                    </td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
 
@@ -722,58 +819,69 @@ const DailyChecksheet = () => {
               </tr>
             </thead>
             <tbody>
-              {CHECKSHEET_TRACKING_GROUPS.map((group) =>
-                group.rows.map((item, idx) => {
-                  const isLastInGroup = idx === group.rows.length - 1;
-                  return (
-                    <tr
-                      key={item.sNo}
-                      className={`bg-white hover:bg-[#f8fafc] ${isLastInGroup ? 'border-b-2 border-b-[#1e293b]' : ''
-                        }`}
-                    >
-                      <td className="border border-[#1e293b] px-1 py-1.5 text-center font-medium">
-                        {item.sNo}
-                      </td>
-                      <td className="border border-[#1e293b] px-2 py-1.5 leading-snug">
-                        {item.checkpoint}
-                      </td>
-                      {idx === 0 && (
-                        <td
-                          rowSpan={group.rows.length}
-                          className="border border-[#1e293b] border-b-2 border-b-[#1e293b] px-0.5 py-1 text-center align-middle font-medium bg-white"
-                        >
-                          <span
-                            className="inline-block [writing-mode:vertical-rl] rotate-180 tracking-wide"
-                          >
-                            {group.frequency}
-                          </span>
+              {visibleTrackingGroups.length === 0 ? (
+                <tr className="bg-white">
+                  <td
+                    colSpan={34}
+                    className="border border-[#1e293b] px-4 py-6 text-center text-[#64748b] font-semibold"
+                  >
+                    No checklist points are configured for &ldquo;{activeFrequency}&rdquo; inspection frequency.
+                  </td>
+                </tr>
+              ) : (
+                visibleTrackingGroups.map((group) =>
+                  group.rows.map((item, idx) => {
+                    const isLastInGroup = idx === group.rows.length - 1;
+                    return (
+                      <tr
+                        key={item.sNo}
+                        className={`bg-white hover:bg-[#f8fafc] ${isLastInGroup ? 'border-b-2 border-b-[#1e293b]' : ''
+                          }`}
+                      >
+                        <td className="border border-[#1e293b] px-1 py-1.5 text-center font-medium">
+                          {item.sNo}
                         </td>
-                      )}
-                      {CHECKSHEET_DAYS.map((day) => {
-                        const mark = currentSheet.marks[`${item.sNo}-${day}`] || '';
-                        return (
+                        <td className="border border-[#1e293b] px-2 py-1.5 leading-snug">
+                          {item.checkpoint}
+                        </td>
+                        {idx === 0 && (
                           <td
-                            key={day}
-                            onClick={() => handleToggleCell(item.sNo, day)}
-                            className={`border border-[#1e293b] text-center align-middle transition-colors ${isTechnicianEditable ? 'cursor-pointer' : ''
-                              } ${mark === 'OK'
-                                ? 'bg-[#f0fdf4]'
-                                : mark === 'NG'
-                                  ? 'bg-[#fef2f2]'
-                                  : mark === 'NA'
-                                    ? 'bg-[#f8fafc]'
-                                    : isTechnicianEditable
-                                      ? 'hover:bg-[#eef4ff]'
-                                      : ''
-                              }`}
+                            rowSpan={group.rows.length}
+                            className="border border-[#1e293b] border-b-2 border-b-[#1e293b] px-0.5 py-1 text-center align-middle font-medium bg-white"
                           >
-                            {renderMarkSymbol(mark)}
+                            <span
+                              className="inline-block [writing-mode:vertical-rl] rotate-180 tracking-wide"
+                            >
+                              {group.frequency}
+                            </span>
                           </td>
-                        );
-                      })}
-                    </tr>
-                  );
-                })
+                        )}
+                        {CHECKSHEET_DAYS.map((day) => {
+                          const mark = currentSheet.marks[`${item.sNo}-${day}`] || '';
+                          return (
+                            <td
+                              key={day}
+                              onClick={() => handleToggleCell(item.sNo, day)}
+                              className={`border border-[#1e293b] text-center align-middle transition-colors ${isTechnicianEditable ? 'cursor-pointer' : ''
+                                } ${mark === 'OK'
+                                  ? 'bg-[#f0fdf4]'
+                                  : mark === 'NG'
+                                    ? 'bg-[#fef2f2]'
+                                    : mark === 'NA'
+                                      ? 'bg-[#f8fafc]'
+                                      : isTechnicianEditable
+                                        ? 'hover:bg-[#eef4ff]'
+                                        : ''
+                                }`}
+                            >
+                              {renderMarkSymbol(mark)}
+                            </td>
+                          );
+                        })}
+                      </tr>
+                    );
+                  })
+                )
               )}
 
               {/* Performed by (initial)- Row (Grey Shaded) */}

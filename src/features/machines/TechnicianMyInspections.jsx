@@ -80,7 +80,7 @@ const TechnicianMyInspections = () => {
 
           <button
             type="button"
-            onClick={() => navigate('/machines/inspection-schedule')}
+            onClick={() => navigate('/pm/calendar?tab=inspection')}
             className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-all cursor-pointer self-start sm:self-auto"
           >
             <CalendarClock className="w-3.5 h-3.5" />

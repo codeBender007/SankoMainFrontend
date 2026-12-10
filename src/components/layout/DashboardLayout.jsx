@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Outlet } from 'react-router-dom';
 import Sidebar from './Sidebar';
 import Navbar from './Navbar';
+import NotificationSync from '../common/NotificationSync';
 
 const DashboardLayout = () => {
   const [isCollapsed, setIsCollapsed] = useState(false);
@@ -9,6 +10,7 @@ const DashboardLayout = () => {
 
   return (
     <div className="min-h-screen bg-[#f4f7fb] text-[#0f172a] flex font-sans">
+      <NotificationSync />
       {/* Common Sidebar */}
       <Sidebar
         isCollapsed={isCollapsed}

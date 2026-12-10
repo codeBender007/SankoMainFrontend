@@ -1,5 +1,6 @@
-import { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import { createContext, useContext, useState, useEffect, useMemo, useCallback } from 'react';
 import { machineService } from '../features/machines/machineService';
+import { useAuth } from './AuthContext';
 import {
   checksheetService,
   formatDisplayTimestamp,
@@ -14,7 +15,13 @@ import {
 const MachineContext = createContext(null);
 
 export const MachineProvider = ({ children }) => {
-  const [machines, setMachines] = useState(() => machineService.getAll());
+  const { isAuthenticated, hasPermission } = useAuth();
+  const canViewMachines = hasPermission('machines.view_status');
+
+  const [machines, setMachines] = useState([]);
+  const [isMachinesLoading, setIsMachinesLoading] = useState(false);
+  const [machinesError, setMachinesError] = useState('');
+
   const [machineChecksheets, setMachineChecksheets] = useState(() =>
     checksheetService.getAll()
   );
@@ -22,9 +29,60 @@ export const MachineProvider = ({ children }) => {
     inspectionScheduleService.getAll()
   );
 
+  const refreshMachines = useCallback(async () => {
+    if (!isAuthenticated || !canViewMachines) {
+      setMachines([]);
+      setMachinesError('');
+      return;
+    }
+
+    setIsMachinesLoading(true);
+    setMachinesError('');
+    try {
+      const { machines: fetched } = await machineService.fetchMachines({ limit: 200 });
+      setMachines(fetched);
+    } catch (err) {
+      setMachinesError(
+        err?.message || 'Unable to load machine master records from backend.'
+      );
+    } finally {
+      setIsMachinesLoading(false);
+    }
+  }, [isAuthenticated, canViewMachines]);
+
   useEffect(() => {
-    machineService.saveAll(machines);
-  }, [machines]);
+    if (!isAuthenticated || !canViewMachines) {
+      return undefined;
+    }
+
+    let isMounted = true;
+
+    const loadMachines = async () => {
+      try {
+        const { machines: fetched } = await machineService.fetchMachines({ limit: 200 });
+        if (isMounted) {
+          setMachines(fetched);
+          setMachinesError('');
+        }
+      } catch (err) {
+        if (isMounted) {
+          setMachinesError(
+            err?.message || 'Unable to load machine master records from backend.'
+          );
+        }
+      } finally {
+        if (isMounted) {
+          setIsMachinesLoading(false);
+        }
+      }
+    };
+
+    loadMachines();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isAuthenticated, canViewMachines]);
 
   useEffect(() => {
     checksheetService.saveAll(machineChecksheets);
@@ -40,16 +98,38 @@ export const MachineProvider = ({ children }) => {
     [inspectionSchedules, machineChecksheets]
   );
 
-  const addMachine = (newMachine) => {
-    setMachines((prev) => [newMachine, ...prev]);
+  const addMachine = async (newMachine) => {
+    const created = await machineService.createMachine(newMachine);
+    if (created) {
+      setMachines((prev) => [created, ...prev]);
+    }
+    return created;
   };
 
-  const updateMachine = (machineId, updatedFields) => {
-    setMachines((prev) =>
-      prev.map((m) =>
-        m.id === machineId ? { ...m, ...updatedFields, id: m.id } : m
-      )
-    );
+  const updateMachine = async (machineId, updatedFields) => {
+    const updated = await machineService.updateMachine(machineId, updatedFields);
+    if (updated) {
+      setMachines((prev) =>
+        prev.map((m) => (m.id === machineId ? updated : m))
+      );
+    }
+    return updated;
+  };
+
+  const changeMachineStatus = async (machineId, status) => {
+    const updated = await machineService.updateMachineStatus(machineId, status);
+    if (updated) {
+      setMachines((prev) =>
+        prev.map((m) => (m.id === machineId ? updated : m))
+      );
+    }
+    return updated;
+  };
+
+  const deactivateMachine = async (machineId) => {
+    const updated = await machineService.deactivateMachine(machineId);
+    setMachines((prev) => prev.filter((m) => m.id !== machineId));
+    return updated;
   };
 
   // Admin / Engineer: create a new machine inspection schedule
@@ -156,12 +236,14 @@ export const MachineProvider = ({ children }) => {
 
       if (existingIdx >= 0) {
         const existing = prev[existingIdx];
-        if (existing.status !== 'Draft') return prev;
+        if (existing.status !== 'Draft' && existing.status !== 'Rework Required') {
+          return prev;
+        }
         savedRecord = {
           ...existing,
           ...draftPayload,
           recordId: existing.recordId,
-          status: 'Draft',
+          status: existing.status,
           submittedBy: existing.submittedBy || actor?.name || 'Technician',
           submittedByCode: existing.submittedByCode || actor?.employeeCode || '',
         };
@@ -195,7 +277,9 @@ export const MachineProvider = ({ children }) => {
 
       if (existingIdx >= 0) {
         const existing = prev[existingIdx];
-        if (existing.status !== 'Draft') return prev;
+        if (existing.status !== 'Draft' && existing.status !== 'Rework Required') {
+          return prev;
+        }
         submittedRecord = {
           ...existing,
           ...payload,
@@ -237,6 +321,27 @@ export const MachineProvider = ({ children }) => {
           reviewedBy: actor?.name || 'Engineer',
           reviewedAt: nowDisplay,
           engineerRemarks: (engineerRemarks || '').trim(),
+          engineerDecision: 'Accepted',
+        };
+      })
+    );
+  };
+
+  // Engineer: request corrective action / rework (Submitted -> Rework Required)
+  const engineerRequestRework = (recordId, engineerRemarks, actor) => {
+    const nowDisplay = formatDisplayTimestamp();
+    setMachineChecksheets((prev) =>
+      prev.map((rec) => {
+        if (rec.recordId !== recordId || rec.status !== 'Submitted') {
+          return rec;
+        }
+        return {
+          ...rec,
+          status: 'Rework Required',
+          reviewedBy: actor?.name || 'Engineer',
+          reviewedAt: nowDisplay,
+          engineerRemarks: (engineerRemarks || '').trim(),
+          engineerDecision: 'Rework Required',
         };
       })
     );
@@ -265,8 +370,13 @@ export const MachineProvider = ({ children }) => {
     <MachineContext.Provider
       value={{
         machines,
+        isMachinesLoading,
+        machinesError,
+        refreshMachines,
         addMachine,
         updateMachine,
+        changeMachineStatus,
+        deactivateMachine,
         machineChecksheets,
         inspectionSchedules,
         inspectionTasks,
@@ -276,6 +386,7 @@ export const MachineProvider = ({ children }) => {
         saveChecksheetDraft,
         submitMachineChecksheet,
         engineerApproveChecksheet,
+        engineerRequestRework,
         adminApproveChecksheet,
       }}
     >

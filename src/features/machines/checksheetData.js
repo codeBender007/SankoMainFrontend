@@ -288,3 +288,32 @@ export const REVISION_HISTORY_ROWS = [
 export const OBSERVATION_ROW_NUMBERS = Array.from({ length: 10 }, (_, i) => i + 1);
 
 export const CHECKSHEET_DAYS = Array.from({ length: 31 }, (_, i) => i + 1);
+
+export const getChecksheetDataForFrequency = (frequency) => {
+  if (!frequency) {
+    return {
+      items: DAILY_CHECKSHEET_ITEMS,
+      trackingGroups: CHECKSHEET_TRACKING_GROUPS,
+    };
+  }
+
+  const normalizedFreq = String(frequency).trim().toLowerCase();
+  const matchingGroups = CHECKSHEET_TRACKING_GROUPS.filter(
+    (group) => group.frequency.toLowerCase() === normalizedFreq
+  );
+  const allowedSNos = new Set(
+    matchingGroups.flatMap((group) => group.rows.map((row) => row.sNo))
+  );
+
+  return {
+    items: DAILY_CHECKSHEET_ITEMS.filter((item) => allowedSNos.has(item.sNo)),
+    trackingGroups: matchingGroups,
+  };
+};
+
+export const getChecksheetTitleForFrequency = (frequency) => {
+  if (frequency === 'Daily') return 'DAILY CHECK SHEET';
+  if (frequency === 'Weekly') return 'WEEKLY CHECK SHEET';
+  if (frequency === 'Monthly') return 'MONTHLY CHECK SHEET';
+  return CHECKSHEET_META.title;
+};

@@ -14,7 +14,7 @@ import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
 import TablePagination from '../../components/common/TablePagination';
 import { usePagination } from '../../hooks/usePagination';
-import sankoLogo from '../../assets/images/sanko-logo.png';
+import loginLogo from '../../assets/images/login-logo.png';
 
 const HISTORY_ROLES = ['Admin', 'Engineer', 'Technician'];
 
@@ -30,18 +30,24 @@ const readSessionValue = (key, fallback) => {
 
 const HISTORY_STATUS_OPTIONS = [
   'All Status',
+  'Submitted for Engineer Review',
+  'Rework Required',
+  'Pending Admin Approval',
   'Completed',
   'Failed / Pending Admin Review',
   'Closed',
 ];
 
 const HISTORY_STATUS_VARIANTS = {
+  'Submitted for Engineer Review': 'blue',
+  'Rework Required': 'red',
+  'Pending Admin Approval': 'orange',
   Completed: 'green',
   'Failed / Pending Admin Review': 'red',
   Closed: 'green',
 };
 
-const PMHistory = () => {
+const PMHistory = ({ embedded = false }) => {
   const { pmHistory: records } = useMaintenance();
   const { activeRole: globalRole, user } = useAuth();
 
@@ -173,18 +179,20 @@ const PMHistory = () => {
   return (
     <div className="space-y-5">
       {/* Role Scope Bar */}
-      <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
-            <UserCheck className="w-5 h-5" />
+      {!embedded && (
+        <section className="bg-white rounded-2xl border border-[#edf1f7] p-4 sm:p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 rounded-xl bg-[#eef4ff] text-[#0b57d0] flex items-center justify-center shrink-0">
+              <UserCheck className="w-5 h-5" />
+            </div>
+            <div>
+              <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a]">
+                Preventive Maintenance History
+              </h2>
+            </div>
           </div>
-          <div>
-            <h2 className="text-base sm:text-lg font-extrabold text-[#0f172a]">
-              Preventive Maintenance History
-            </h2>
-          </div>
-        </div>
-      </section>
+        </section>
+      )}
 
       {/* Filters Section */}
       <section className="bg-white rounded-2xl border border-[#edf1f7] p-5 shadow-[0_2px_12px_rgba(15,23,42,0.03)] space-y-4">
@@ -439,9 +447,9 @@ const PMHistory = () => {
           selectedRecord && (
             <div className="flex flex-wrap items-center gap-2.5">
               <img
-                src={sankoLogo}
+                src={loginLogo}
                 alt="Sanko Gosei"
-                className="h-7 object-contain mix-blend-multiply"
+                className="h-7 w-auto object-contain mix-blend-multiply"
               />
               <span className="px-2.5 py-1 rounded-lg bg-[#eef4ff] text-[#0b57d0] text-xs font-extrabold">
                 {selectedRecord.pmId}

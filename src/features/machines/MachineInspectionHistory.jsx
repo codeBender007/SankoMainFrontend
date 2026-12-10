@@ -43,17 +43,44 @@ const MachineInspectionHistory = ({ embedded = false }) => {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
 
+  const isTechnicianOnly =
+    perms.canFillAndSubmit &&
+    !perms.canManageSchedules &&
+    !perms.canEngineerReview &&
+    !perms.canAdminApprove;
+
   // Role-scoped records:
-  // - Technicians view submitted/approved/closed machine checksheets + their own Drafts
-  // - Engineers, Admins, and other permitted viewers see Submitted, Engineer Approved, and Closed records
+  // - Exclude Draft and non-submitted records; show only Submitted, Engineer Approved, and Closed records
+  // - Technicians see only their own submitted/approved/closed records
   const roleScopedRecords = machineChecksheets.filter((rec) => {
-    if (rec.status === 'Draft') {
-      if (!perms.canFillAndSubmit) return false;
-      if (user?.employeeCode && rec.submittedByCode) {
-        return rec.submittedByCode === user.employeeCode;
-      }
-      return true;
+    if (
+      rec.status !== 'Submitted' &&
+      rec.status !== 'Engineer Approved' &&
+      rec.status !== 'Closed'
+    ) {
+      return false;
     }
+
+    if (isTechnicianOnly) {
+      const userCode = String(user?.employeeCode || '').trim().toLowerCase();
+      const userName = String(user?.fullName || user?.name || '')
+        .trim()
+        .toLowerCase();
+      const recCode = String(rec.submittedByCode || '').trim().toLowerCase();
+      const recSubmitter = String(rec.submittedBy || '').trim().toLowerCase();
+      const recAssignee = String(rec.assignedTechnician || '')
+        .trim()
+        .toLowerCase();
+
+      if (userCode && recCode) {
+        return recCode === userCode;
+      }
+      if (userName) {
+        return recSubmitter === userName || recAssignee === userName;
+      }
+      return false;
+    }
+
     return true;
   });
 
@@ -125,7 +152,11 @@ const MachineInspectionHistory = ({ embedded = false }) => {
     setResultFilter('All Results');
     setFromDate('');
     setToDate('');
-    setSearchParams(embedded ? { tab: 'history' } : {});
+    if (embedded) {
+      setSearchParams({ tab: 'inspection' }, { replace: true });
+    } else {
+      setSearchParams({});
+    }
   };
 
   const handleOpenRecord = (rec) => {

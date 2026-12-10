@@ -14,6 +14,7 @@ import {
   Check,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
@@ -48,6 +49,12 @@ const SEVERITY_RANK = {
   'Out of Stock': 3,
 };
 
+const normalizeSubCategory = (raw) => {
+  if (PART_CATEGORIES.includes(raw)) return raw;
+  if (['Heating Elements', 'Sensors & Controls'].includes(raw)) return 'Electrical';
+  return 'Mechanical';
+};
+
 const loadInitialSpareParts = () => {
   const stored = loadFromStorage(SPARE_PARTS_STORAGE_KEY, null);
   if (!Array.isArray(stored) || stored.length === 0) {
@@ -59,7 +66,7 @@ const loadInitialSpareParts = () => {
       const min = Math.max(0, Number(p.minStockLevel ?? 0));
       const reorder = Math.max(min, Number(p.reorderLevel ?? min));
       const max = Math.max(reorder, Number(p.maxStockLevel ?? Math.max(reorder, Number(p.availableStock ?? 0))));
-      const subCategory = p.subCategory || p.partCategory || PART_CATEGORIES[0];
+      const subCategory = normalizeSubCategory(p.subCategory || p.partCategory);
       const mainCategory = MAIN_CATEGORIES.includes(p.mainCategory)
         ? p.mainCategory
         : getDefaultMainCategory(subCategory);
@@ -185,6 +192,7 @@ const SparePartsInventory = () => {
     hasPermission('inventory.update_stock');
   const canStockOut = hasPermission('inventory.update_stock');
   const canReceiveReorderAlerts = canAddPart || canEditPart;
+  const { notify } = useNotifications();
 
   // Derive status for every spare part
   const partsWithStatus = spareParts.map((part) => ({
@@ -405,7 +413,7 @@ const SparePartsInventory = () => {
     if (!canEditPart) return;
     setIsEditMode(true);
     setPartFormError('');
-    const resolvedSub = part.subCategory || part.partCategory || PART_CATEGORIES[0];
+    const resolvedSub = normalizeSubCategory(part.subCategory || part.partCategory);
     setPartForm({
       partId: part.partId,
       partName: part.partName,
@@ -477,8 +485,8 @@ const SparePartsInventory = () => {
       return;
     }
 
-    if (!partForm.subCategory) {
-      setPartFormError('Please select a Sub-category.');
+    if (!PART_CATEGORIES.includes(partForm.subCategory)) {
+      setPartFormError('Sub Category must be Electrical or Mechanical.');
       return;
     }
 
@@ -541,6 +549,13 @@ const SparePartsInventory = () => {
 
     reconcileReorderAlertForPart(normalized);
     setIsFormModalOpen(false);
+    notify({
+      type: 'success',
+      title: isEditMode ? 'Spare Part Updated' : 'Spare Part Added',
+      message: `${normalized.partId} (${normalized.partName}) ${isEditMode ? 'updated' : 'added to inventory'}.`,
+      roles: ['Admin', 'Engineer'],
+      route: '/inventory/spare-parts',
+    });
   };
 
   // Open Stock In Modal
@@ -599,6 +614,13 @@ const SparePartsInventory = () => {
     setTransactions((prev) => [newTxn, ...prev]);
     reconcileReorderAlertForPart(updatedPart);
     setIsStockInOpen(false);
+    notify({
+      type: 'success',
+      title: 'Spare Part Stock In',
+      message: `Added ${qty} unit(s) to ${targetPart.partId} (${targetPart.partName}).`,
+      roles: ['Admin', 'Engineer'],
+      route: '/inventory/spare-parts',
+    });
   };
 
   // Open Stock Out Modal
@@ -693,6 +715,13 @@ const SparePartsInventory = () => {
     reconcileReorderAlertForPart(updatedPart);
     setIsStockOutOpen(false);
     setStockOutStep('form');
+    notify({
+      type: updatedStock <= targetPart.minStockLevel ? 'warning' : 'info',
+      title: 'Spare Part Issued',
+      message: `Issued ${qty} unit(s) of ${targetPart.partId} (${targetPart.partName}) to ${issuedToParty}.`,
+      roles: ['Admin', 'Engineer', 'Technician'],
+      route: '/inventory/spare-parts',
+    });
   };
 
   const selectedStockInPart = spareParts.find((p) => p.partId === stockInForm.partId);

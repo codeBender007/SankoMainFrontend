@@ -1,8 +1,18 @@
 import { loadFromStorage, saveToStorage } from '../../utils/storage';
+import apiClient from '../../services/api';
 
 export const MACHINES_STORAGE_KEY = 'sanko_gosei_machines_v5';
 
-export const EQUIPMENT_TYPES = ['Injection Moulding Machine', 'Twin Loader', 'Hot Air Dryer'];
+export const EQUIPMENT_TYPES = [
+  'Injection Moulding Machine',
+  'Twin Loader',
+  'Hot Air Dryer',
+  'Mold Temperature Controller',
+  'Robot',
+  'Grinder',
+  'Utilities',
+  'Assembly',
+];
 export const MACHINE_STATUSES = ['Running', 'Under Breakdown', 'Under Scheduled PM', 'Idle'];
 
 // ---------------------------------------------------------------------------
@@ -30,6 +40,11 @@ export const CATEGORY_FIELDS = {
   'Injection Moulding Machine': ALL_REGISTER_KEYS,
   'Twin Loader': WITHOUT_CATEGORY,
   'Hot Air Dryer': WITHOUT_CATEGORY,
+  'Mold Temperature Controller': WITHOUT_CATEGORY,
+  Robot: WITHOUT_CATEGORY,
+  Grinder: WITHOUT_CATEGORY,
+  Utilities: WITHOUT_CATEGORY,
+  Assembly: WITHOUT_CATEGORY,
 };
 
 // Register columns to show for a category tab ('All' = every column; N/A cells show a dash)
@@ -333,8 +348,57 @@ export const machineRecentBreakdowns = [
   },
 ];
 
-// Future backend integration: replace localStorage operations with API calls
+// Backend API methods for Machine Master (/api/machines)
 export const machineService = {
+  async fetchMachines(params = {}) {
+    const query = new URLSearchParams();
+    Object.entries(params).forEach(([key, val]) => {
+      if (val !== undefined && val !== null && String(val).trim() !== '') {
+        query.set(key, String(val).trim());
+      }
+    });
+    const qs = query.toString();
+    const res = await apiClient.get(`/api/machines${qs ? `?${qs}` : ''}`);
+    return {
+      machines: Array.isArray(res?.machines) ? res.machines : [],
+      pagination: res?.pagination || null,
+    };
+  },
+
+  async fetchMachineById(id) {
+    const res = await apiClient.get(`/api/machines/${encodeURIComponent(id)}`);
+    return res?.machine || null;
+  },
+
+  async createMachine(payload) {
+    const res = await apiClient.post('/api/machines', payload);
+    return res?.machine || null;
+  },
+
+  async updateMachine(id, payload) {
+    const res = await apiClient.put(`/api/machines/${encodeURIComponent(id)}`, payload);
+    return res?.machine || null;
+  },
+
+  async updateMachineStatus(id, status) {
+    const res = await apiClient.patch(
+      `/api/machines/${encodeURIComponent(id)}/status`,
+      { status }
+    );
+    return res?.machine || null;
+  },
+
+  async deactivateMachine(id) {
+    const res = await apiClient.delete(`/api/machines/${encodeURIComponent(id)}`);
+    return res?.machine || null;
+  },
+
+  async importMachines({ sheetName, rows }) {
+    const res = await apiClient.post('/api/machines/import', { sheetName, rows });
+    return res;
+  },
+
+  // Legacy helper kept for non-API fallback references
   getAll() {
     return loadFromStorage(MACHINES_STORAGE_KEY, initialMachines);
   },

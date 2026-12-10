@@ -8,6 +8,7 @@ import {
   Edit3,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import SearchInput from '../../components/common/SearchInput';
@@ -55,6 +56,7 @@ const loadInitialProductionPlans = () => {
 
 const ProductionPlan = () => {
   const { activeRole, hasPermission } = useAuth();
+  const { notify } = useNotifications();
   const [plans, setPlans] = useState(loadInitialProductionPlans);
 
   useEffect(() => {
@@ -195,6 +197,13 @@ const ProductionPlan = () => {
     }
 
     setIsFormModalOpen(false);
+    notify({
+      type: 'success',
+      title: isEditMode ? 'Production Plan Updated' : 'Production Plan Created',
+      message: `${record.planId} for ${record.machineId} (${record.productName}) ${isEditMode ? 'updated' : 'scheduled'}.`,
+      roles: ['Production Engineer', 'Admin'],
+      route: '/production/plan',
+    });
   };
 
   const handleUpdatePlanStatus = (planId, nextStatus) => {
@@ -203,6 +212,13 @@ const ProductionPlan = () => {
         p.planId === planId ? { ...p, planStatus: nextStatus } : p
       )
     );
+    notify({
+      type: 'info',
+      title: 'Production Plan Status Updated',
+      message: `${planId} status changed to ${nextStatus}.`,
+      roles: ['Production Engineer', 'Admin'],
+      route: '/production/plan',
+    });
   };
 
   return (

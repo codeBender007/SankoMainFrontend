@@ -17,9 +17,13 @@ import loginLogo from '../../assets/images/login-logo.png';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useMachines } from '../../context/MachineContext';
 import { useAuth } from '../../context/AuthContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
-import { CHECKLIST_STATUS_VARIANTS } from '../maintenance/pmChecklistData';
+import {
+  CHECKLIST_STATUS_VARIANTS,
+  isSamePmTechnician,
+} from '../maintenance/pmChecklistData';
 import {
   PM_CHECKSHEET_META,
   PM_MONTHS_TOP,
@@ -29,9 +33,15 @@ import {
   PM_AREA_LABELS,
   PM_CHECKSHEET_ROWS,
   PM_REVISION_ROWS,
+  getPmChecksheetRowsForFrequency,
 } from './pmChecksheetData';
 
-const TECHNICIAN_EDITABLE_STATUSES = ['Scheduled', 'In Progress', 'Draft'];
+const TECHNICIAN_EDITABLE_STATUSES = [
+  'Scheduled',
+  'In Progress',
+  'Draft',
+  'Rework Required',
+];
 const CALENDAR_TECH_STORAGE_KEY = 'pm_calendar_test_technician';
 const MONTH_CODES = [
   'JAN',
@@ -122,11 +132,11 @@ const buildSheetFromPmRecord = (pmRecord, matchedMachine) => {
   };
 };
 
-const detectNgRowsFromSheet = (sheet) => {
+const detectNgRowsFromSheet = (sheet, rowsToCheck = PM_CHECKSHEET_ROWS) => {
   const cells = sheet.cells || {};
   const ngRows = [];
 
-  PM_CHECKSHEET_ROWS.forEach((row) => {
+  rowsToCheck.forEach((row) => {
     if (row.isHeaterRow) {
       if (isNgCellValue(cells['8-top-juge']) || isNgCellValue(cells['8-top-decision'])) {
         ngRows.push({
@@ -191,22 +201,22 @@ const detectNgRowsFromSheet = (sheet) => {
   return ngRows;
 };
 
-const getAreaSpan = (groupKey) => {
-  const count = PM_CHECKSHEET_ROWS.filter((r) => r.areaGroup === groupKey).reduce(
-    (acc, r) => acc + (r.isHeaterRow ? 2 : 1),
-    0
-  );
-  // hrtc visually spans rows 46-51 plus the Other abnormalities row
-  return groupKey === 'hrtc' ? count + 1 : count;
-};
-
-const AREA_START_BY_ROW = {
-  '1.1': { key: 'img1', span: getAreaSpan('img1') },
-  25: { key: 'img2', span: getAreaSpan('img2') },
-  34: { key: 'matl', span: getAreaSpan('matl') },
-  39: { key: 'mtc', span: getAreaSpan('mtc') },
-  43: { key: 'robot', span: getAreaSpan('robot') },
-  46: { key: 'hrtc', span: getAreaSpan('hrtc') },
+const buildAreaStartsByRow = (rows) => {
+  const starts = {};
+  const seen = new Set();
+  rows.forEach((row) => {
+    if (!row.areaGroup || seen.has(row.areaGroup)) return;
+    seen.add(row.areaGroup);
+    const count = rows
+      .filter((r) => r.areaGroup === row.areaGroup)
+      .reduce((acc, r) => acc + (r.isHeaterRow ? 2 : 1), 0);
+    // hrtc visually spans its rows plus the Other abnormalities row
+    starts[row.no] = {
+      key: row.areaGroup,
+      span: row.areaGroup === 'hrtc' ? count + 1 : count,
+    };
+  });
+  return starts;
 };
 
 const PMChecksheet = () => {
@@ -218,7 +228,8 @@ const PMChecksheet = () => {
     pmChecklists,
     updatePmChecklist,
     submitPmChecklist,
-    closeFailedPmRecord,
+    engineerReviewPmChecklist,
+    adminApproveClosePmChecklist,
   } = useMaintenance();
   const { machines } = useMachines();
   const { user, hasPermission } = useAuth();
@@ -229,6 +240,7 @@ const PMChecksheet = () => {
   const [validationError, setValidationError] = useState('');
   const [isSubmitConfirmOpen, setIsSubmitConfirmOpen] = useState(false);
   const [isAdminCloseConfirmOpen, setIsAdminCloseConfirmOpen] = useState(false);
+  const [engineerRemarksByPm, setEngineerRemarksByPm] = useState({});
   const [adminRemarksByPm, setAdminRemarksByPm] = useState({});
 
   const pmRecord = pmIdParam
@@ -244,20 +256,22 @@ const PMChecksheet = () => {
   const isAdmin =
     hasPermission('pm.review_checklist') &&
     hasPermission('pm.approve_checklist');
+  const isEngineer =
+    (hasPermission('pm.schedule') || hasPermission('pm.edit_schedule')) &&
+    !isAdmin;
 
   const hasExactTechChecklists =
     isTechnician &&
-    Boolean(user?.name) &&
-    pmChecklists.some((c) => c.assignedTechnician === user.name);
+    Boolean(user) &&
+    pmChecklists.some((c) => isSamePmTechnician(c, user));
   const currentTechName = hasExactTechChecklists
-    ? user.name
+    ? user?.name || user?.fullName || ''
     : readSessionValue(CALENDAR_TECH_STORAGE_KEY, 'Suresh Nair');
 
   const isTechnicianEditable =
     isScheduledPm &&
     isTechnician &&
-    (pmRecord.assignedTechnician === currentTechName ||
-      pmRecord.assignedTechnician === user?.name) &&
+    isSamePmTechnician(pmRecord, user, currentTechName) &&
     TECHNICIAN_EDITABLE_STATUSES.includes(pmRecord.status);
 
   const isEditable = isScheduledPm ? isTechnicianEditable : isTechnician;
@@ -266,7 +280,12 @@ const PMChecksheet = () => {
     ? buildSheetFromPmRecord(pmRecord, matchedMachine)
     : standaloneSheet;
 
-  const detectedNgRows = isScheduledPm ? detectNgRowsFromSheet(sheet) : [];
+  const activeFrequency = isScheduledPm ? pmRecord.frequency || '' : '';
+  const visibleRows = getPmChecksheetRowsForFrequency(activeFrequency);
+  const areaStartsByRow = buildAreaStartsByRow(visibleRows);
+  const hasHrtcRows = visibleRows.some((r) => r.areaGroup === 'hrtc');
+
+  const detectedNgRows = isScheduledPm ? detectNgRowsFromSheet(sheet, visibleRows) : [];
   const manualResult = pmRecord ? manualResultByPm[pmRecord.pmId] || 'Pass' : 'Pass';
   const effectiveIsFail =
     detectedNgRows.length > 0 || manualResult === 'Fail';
@@ -275,16 +294,27 @@ const PMChecksheet = () => {
     ? pmRecord.checklistItems.filter((i) => i.result === 'Fail')
     : [];
 
+  const canEngineerReview =
+    isScheduledPm &&
+    isEngineer &&
+    pmRecord.status === 'Submitted for Engineer Review';
+
   const canAdminClose =
     isScheduledPm &&
     isAdmin &&
-    pmRecord.status === 'Failed / Pending Admin Review';
+    (pmRecord.status === 'Pending Admin Approval' ||
+      pmRecord.status === 'Failed / Pending Admin Review');
 
   const showAdminReviewSection =
     isScheduledPm &&
-    isAdmin &&
-    (pmRecord.status === 'Failed / Pending Admin Review' ||
-      (pmRecord.status === 'Closed' && existingFailedItems.length > 0));
+    (isAdmin || isEngineer || isTechnician) &&
+    (pmRecord.status === 'Pending Admin Approval' ||
+      pmRecord.status === 'Failed / Pending Admin Review' ||
+      pmRecord.status === 'Closed');
+
+  const currentEngineerRemarks = pmRecord
+    ? engineerRemarksByPm[pmRecord.pmId] ?? pmRecord.engineerRemarks ?? ''
+    : '';
 
   const currentAdminRemarks = pmRecord
     ? adminRemarksByPm[pmRecord.pmId] ?? pmRecord.adminRemarks ?? ''
@@ -349,6 +379,8 @@ const PMChecksheet = () => {
     setStandaloneSheet(EMPTY_PM_SHEET);
   };
 
+  const { notify } = useNotifications();
+
   const handleSaveDraft = () => {
     if (!isScheduledPm || !isTechnicianEditable) return;
     updatePmChecklist(pmRecord.pmId, (c) => ({
@@ -364,6 +396,12 @@ const PMChecksheet = () => {
       title: `Draft Saved (${pmRecord.pmId})`,
       message:
         'Your PM Maintenance Checksheet entries have been saved as Draft.',
+    });
+    notify({
+      type: 'info',
+      title: `PM Draft Saved (${pmRecord.pmId})`,
+      message: 'Your PM Maintenance Checksheet entries have been saved as Draft.',
+      route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
     });
   };
 
@@ -425,26 +463,69 @@ const PMChecksheet = () => {
     setIsSubmitConfirmOpen(false);
     if (!result) return;
 
-    if (result.hasFailures) {
+    setActionBanner({
+      tone: result.hasFailures ? 'orange' : 'blue',
+      title: `${pmRecord.pmId} Submitted for Engineer Review`,
+      message: result.hasFailures
+        ? `${result.failedCount} failed checkpoint${result.failedCount > 1 ? 's' : ''} detected. Routed to Engineer Review before Admin Final Approval.`
+        : 'PM Maintenance Checksheet submitted for mandatory Engineer Review before Admin Final Approval.',
+    });
+    notify({
+      type: result.hasFailures ? 'warning' : 'info',
+      title: 'PM Checksheet Submitted for Engineer Review',
+      message: `${pmRecord.pmId} (${pmRecord.machineId}) submitted and awaiting Engineer review.`,
+      roles: ['Engineer', 'Technician'],
+      route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
+    });
+  };
+
+  const handleEngineerDecision = (decision) => {
+    if (!canEngineerReview || !pmRecord) return;
+    const res = engineerReviewPmChecklist(
+      pmRecord.pmId,
+      decision,
+      currentEngineerRemarks,
+      user?.name || user?.fullName || 'Engineer'
+    );
+    if (!res.ok) {
+      setValidationError(res.error || 'Unable to complete Engineer review.');
+      return;
+    }
+    setValidationError('');
+    if (decision === 'rework') {
       setActionBanner({
         tone: 'red',
-        title: `${pmRecord.pmId} Submitted — Failed / Pending Admin Review`,
-        message: `${result.failedCount} failed checkpoint${result.failedCount > 1 ? 's' : ''
-          } detected. The PM record has been routed to Admin Failure Review and locked read-only.`,
+        title: `${pmRecord.pmId} Returned for Rework`,
+        message:
+          'Engineer requested corrective action / rework. The assigned Technician can now edit and re-submit this checksheet.',
+      });
+      notify({
+        type: 'warning',
+        title: 'PM Rework Requested',
+        message: `${pmRecord.pmId} (${pmRecord.machineId}) returned to Technician for rework.`,
+        roles: ['Technician', 'Engineer'],
+        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
       });
     } else {
       setActionBanner({
-        tone: 'green',
-        title: `${pmRecord.pmId} Marked as Completed`,
+        tone: 'blue',
+        title: `${pmRecord.pmId} Engineer Reviewed — Pending Admin Approval`,
         message:
-          'PM Maintenance Checksheet passed. The record has been saved to PM History and locked read-only.',
+          'Engineer review completed. This PM checksheet is now awaiting Admin final approval and closure.',
+      });
+      notify({
+        type: 'info',
+        title: 'PM Ready for Admin Final Approval',
+        message: `${pmRecord.pmId} (${pmRecord.machineId}) reviewed by Engineer and pending Admin approval.`,
+        roles: ['Admin', 'Engineer'],
+        route: `/machines/pm-checksheet?pmId=${encodeURIComponent(pmRecord.pmId)}`,
       });
     }
   };
 
   const handleConfirmAdminClose = () => {
     if (!canAdminClose || !pmRecord) return;
-    const closed = closeFailedPmRecord(
+    const closed = adminApproveClosePmChecklist(
       pmRecord.pmId,
       currentAdminRemarks,
       `${user?.name || 'Rajesh Kumar'} (Admin)`
@@ -453,9 +534,16 @@ const PMChecksheet = () => {
     if (closed) {
       setActionBanner({
         tone: 'green',
-        title: `${pmRecord.pmId} Closed by Admin`,
+        title: `${pmRecord.pmId} Approved & Closed by Admin`,
         message:
-          'Admin failure review remarks and closure timestamp have been saved. This failed PM record is now closed in PM History.',
+          'Admin final approval remarks and closure timestamp have been saved. This PM record is now closed and read-only.',
+      });
+      notify({
+        type: 'success',
+        title: 'PM Approved & Closed',
+        message: `${pmRecord.pmId} final approval completed and closed by Admin.`,
+        roles: ['Admin', 'Engineer', 'Technician'],
+        route: '/maintenance/history?tab=pm',
       });
     }
   };
@@ -538,7 +626,7 @@ const PMChecksheet = () => {
               {pmRecord.machineId} — {pmRecord.machineName}
             </span>
             <span className="text-xs font-medium text-[#64748b]">
-              • {pmRecord.scheduledDate} • {pmRecord.frequency} • Tech:{' '}
+              • {pmRecord.scheduledDate} • {pmRecord.frequency} ({visibleRows.length} checkpoints) • Tech:{' '}
               {pmRecord.assignedTechnician}
             </span>
           </div>
@@ -906,8 +994,18 @@ const PMChecksheet = () => {
               </tr>
             </thead>
             <tbody>
-              {PM_CHECKSHEET_ROWS.map((row) => {
-                const areaStart = AREA_START_BY_ROW[row.no];
+              {visibleRows.length === 0 ? (
+                <tr className="bg-white">
+                  <td
+                    colSpan={14}
+                    className="border border-[#1e293b] px-4 py-6 text-center text-[#64748b] font-semibold"
+                  >
+                    No PM checklist points are configured for &ldquo;{activeFrequency}&rdquo; frequency.
+                  </td>
+                </tr>
+              ) : (
+                visibleRows.map((row) => {
+                  const areaStart = areaStartsByRow[row.no];
 
                 // Special Row 8 with nested Heater (SSR NO) tables
                 if (row.isHeaterRow) {
@@ -1291,11 +1389,15 @@ const PMChecksheet = () => {
                     </td>
                   </tr>
                 );
-              })}
+              })
+              )}
 
               {/* Other abnormalities (Remarks if any) Row */}
               <tr className="bg-white">
                 <td className="border border-[#1e293b] px-1 py-2" />
+                {!hasHrtcRows && (
+                  <td className="border border-[#1e293b] px-0.5 py-2" />
+                )}
                 <td className="border border-[#1e293b] px-2 py-2 text-center leading-snug font-medium">
                   Other abnormalities
                   <br />
@@ -1322,8 +1424,8 @@ const PMChecksheet = () => {
                       <span>- It shows Online PM points</span>
                     </div>
                     <div className="text-[10.5px] leading-snug">
-                      <div>M - Monthly &nbsp; Q - Quarterly ,Monthly</div>
-                      <div>H - Half yearly , Quarterly, Monthly</div>
+                      <div>Q - Quarterly &nbsp; H - Half-Yearly</div>
+                      <div>Y - Yearly</div>
                     </div>
                   </div>
                 </td>
@@ -1412,7 +1514,92 @@ const PMChecksheet = () => {
         </fieldset>
       </section>
 
-      {/* Separate Admin Failure Review & Closure Section (Admin only, never mixed with Technician checksheet inputs) */}
+      {/* Engineer Review Section (Mandatory Stage before Admin Final Approval) */}
+      {isScheduledPm &&
+        (canEngineerReview ||
+          pmRecord.reviewedBy ||
+          pmRecord.status === 'Rework Required') && (
+          <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6 space-y-4 text-xs print:hidden">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="w-5 h-5 text-[#0b57d0]" />
+                <div>
+                  <h3 className="text-sm sm:text-base font-extrabold text-[#0f172a]">
+                    Engineer Review
+                  </h3>
+                  <p className="text-[11px] font-medium text-[#64748b]">
+                    Assigned Tech: <strong>{pmRecord.assignedTechnician || '—'}</strong>
+                    {pmRecord.reviewedBy && (
+                      <>
+                        {' '}
+                        • Reviewed by <strong>{pmRecord.reviewedBy}</strong>
+                        {pmRecord.reviewedAt ? ` (${pmRecord.reviewedAt})` : ''}
+                      </>
+                    )}
+                  </p>
+                </div>
+              </div>
+              <StatusBadge
+                status={pmRecord.status}
+                variant={
+                  pmRecord.status === 'Rework Required'
+                    ? 'red'
+                    : pmRecord.status === 'Submitted for Engineer Review'
+                      ? 'blue'
+                      : 'green'
+                }
+                showDot
+              />
+            </div>
+
+            {canEngineerReview ? (
+              <div className="space-y-4">
+                <div>
+                  <label className="block font-bold text-[#334155] mb-1.5">
+                    Engineer Review Remarks
+                  </label>
+                  <textarea
+                    rows={3}
+                    value={currentEngineerRemarks}
+                    onChange={(e) =>
+                      setEngineerRemarksByPm((prev) => ({
+                        ...prev,
+                        [pmRecord.pmId]: e.target.value,
+                      }))
+                    }
+                    placeholder="Enter Engineer review notes (required if requesting rework)..."
+                    className="w-full p-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl text-[#0f172a] focus:outline-none focus:border-[#0b57d0]"
+                  />
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => handleEngineerDecision('rework')}
+                    className="h-10 px-4 rounded-xl bg-[#feeceb] hover:bg-[#fecaca] text-[#b91c1c] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    <span>Request Rework</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleEngineerDecision('accept')}
+                    className="h-10 px-5 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold shadow-[0_6px_16px_rgba(11,87,208,0.22)] inline-flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    <span>Accept &amp; Send for Admin Approval</span>
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#edf1f7] text-[#334155]">
+                <span className="font-bold">Engineer Remarks: </span>
+                <span>{pmRecord.engineerRemarks || '—'}</span>
+              </div>
+            )}
+          </section>
+        )}
+
+      {/* Separate Admin Final Approval & Closure Section (Admin only for action, read-only summary after closure) */}
       {showAdminReviewSection && (
         <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6 space-y-4 text-xs print:hidden">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#f1f5f9] pb-3">
@@ -1420,18 +1607,18 @@ const PMChecksheet = () => {
               <ShieldCheck className="w-5 h-5 text-[#0b57d0]" />
               <div>
                 <h3 className="text-sm sm:text-base font-extrabold text-[#0f172a]">
-                  Admin Failure Review &amp; Closure
+                  Admin Final Approval &amp; Closure
                 </h3>
                 <p className="text-[11px] font-medium text-[#64748b]">
-                  Technician PM Checksheet above is locked read-only. Inspect failure details below and close this failed PM record.
+                  Technician PM Checksheet is locked read-only. Review submission and Engineer decision below before final closure.
                 </p>
               </div>
             </div>
             <StatusBadge
               status={
-                pmRecord.status === 'Closed' ? 'Closed' : 'Pending Admin Review'
+                pmRecord.status === 'Closed' ? 'Closed' : 'Pending Admin Approval'
               }
-              variant={pmRecord.status === 'Closed' ? 'green' : 'red'}
+              variant={pmRecord.status === 'Closed' ? 'green' : 'orange'}
               showDot
             />
           </div>
@@ -1477,7 +1664,7 @@ const PMChecksheet = () => {
                 </p>
               </div>
             </div>
-          ) : (
+          ) : canAdminClose ? (
             <div className="space-y-4">
               <div>
                 <label className="block font-bold text-[#334155] mb-1.5">
@@ -1518,10 +1705,14 @@ const PMChecksheet = () => {
                   className="h-10 px-6 rounded-xl bg-[#15803d] hover:bg-[#166534] text-white text-xs font-bold shadow-[0_6px_16px_rgba(21,128,61,0.22)] inline-flex items-center gap-2 transition-all cursor-pointer"
                 >
                   <CheckCircle2 className="w-4 h-4" />
-                  <span>Close PM Failure Record</span>
+                  <span>Approve &amp; Close PM</span>
                 </button>
               </div>
             </div>
+          ) : (
+            <p className="text-xs font-medium text-[#64748b]">
+              Awaiting Admin final approval and closure.
+            </p>
           )}
         </section>
       )}

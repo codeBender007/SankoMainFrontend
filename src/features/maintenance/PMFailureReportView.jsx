@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useMaintenance } from '../../context/MaintenanceContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 
@@ -21,6 +22,7 @@ const PMFailureReportView = () => {
 
   const { user, hasPermission } = useAuth();
   const { adminFailureQueue, closeFailedPmRecord } = useMaintenance();
+  const { notify } = useNotifications();
   const isAdmin = hasPermission('pm.approve_checklist');
 
   const record =
@@ -63,6 +65,13 @@ const PMFailureReportView = () => {
     setIsConfirmOpen(false);
     if (closed) {
       setJustClosed(true);
+      notify({
+        type: 'success',
+        title: 'PM Failure Closed',
+        message: `${record.pmId} (${record.machineId}) failure report reviewed and closed.`,
+        roles: ['Admin', 'Engineer', 'Technician'],
+        route: '/pm/history',
+      });
     }
   };
 

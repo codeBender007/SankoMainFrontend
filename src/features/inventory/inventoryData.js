@@ -12,26 +12,14 @@ export const MAIN_CATEGORY_STYLES = {
   Consumable: 'bg-[#ecfeff] text-[#155e75] border border-[#a5f3fc]',
 };
 
-export const PART_CATEGORIES = [
-  'Heating Elements',
-  'Hydraulics',
-  'Lubrication',
-  'Sensors & Controls',
-  'Seals & O-Rings',
-  'Electrical',
-  'Mechanical',
-];
+export const PART_CATEGORIES = ['Electrical', 'Mechanical'];
 
 export const getDefaultMainCategory = (subCategory) => {
   switch (subCategory) {
-    case 'Heating Elements':
-    case 'Sensors & Controls':
     case 'Electrical':
       return 'Critical';
-    case 'Lubrication':
-    case 'Seals & O-Rings':
-    case 'Hydraulics':
-      return 'Consumable';
+    case 'Mechanical':
+      return 'Non-Critical';
     default:
       return 'Non-Critical';
   }
@@ -91,11 +79,11 @@ export const getStockStatus = (availableStock, minStockLevel, reorderLevel) => {
 export const initialSpareParts = [
   {
     partId: 'SP-101',
-    partName: 'Ceramic Barrel Heater Band 240V',
+    partName: 'Ceramic Barrel Heater Band 240V 2.5kW',
     mainCategory: 'Critical',
-    subCategory: 'Heating Elements',
-    partCategory: 'Heating Elements',
-    partNumber: 'SG-HTR-240V-01',
+    subCategory: 'Electrical',
+    partCategory: 'Electrical',
+    partNumber: 'SG-ELC-HTR240',
     availableStock: 8,
     minStockLevel: 4,
     reorderLevel: 6,
@@ -109,9 +97,9 @@ export const initialSpareParts = [
     partId: 'SP-102',
     partName: 'Hydraulic Return Line Filter Element 10µm',
     mainCategory: 'Consumable',
-    subCategory: 'Hydraulics',
-    partCategory: 'Hydraulics',
-    partNumber: 'SG-HYD-FLT-10U',
+    subCategory: 'Mechanical',
+    partCategory: 'Mechanical',
+    partNumber: 'SG-MEC-FLT10U',
     availableStock: 18,
     minStockLevel: 6,
     reorderLevel: 10,
@@ -123,27 +111,27 @@ export const initialSpareParts = [
   },
   {
     partId: 'SP-103',
-    partName: 'Synthetic High-Temp Toggle Grease Cartridge',
+    partName: 'Angular Contact Thrust Bearing 45mm',
     mainCategory: 'Consumable',
-    subCategory: 'Lubrication',
-    partCategory: 'Lubrication',
-    partNumber: 'SG-LUB-TG400',
+    subCategory: 'Mechanical',
+    partCategory: 'Mechanical',
+    partNumber: 'SG-MEC-BRG45',
     availableStock: 4,
     minStockLevel: 5,
     reorderLevel: 8,
     maxStockLevel: 20,
-    unit: 'tubes',
+    unit: 'pcs',
     storageLocation: 'Rack B-01',
-    supplier: 'Kluber Lubrication',
+    supplier: 'SKF India Ltd',
     lastUpdated: '2026-11-23',
   },
   {
     partId: 'SP-104',
-    partName: 'K-Type Barrel Thermocouple Sensor Probe',
+    partName: 'Inductive Proximity Sensor NPN 12-24VDC',
     mainCategory: 'Critical',
-    subCategory: 'Sensors & Controls',
-    partCategory: 'Sensors & Controls',
-    partNumber: 'SG-SEN-KTC08',
+    subCategory: 'Electrical',
+    partCategory: 'Electrical',
+    partNumber: 'SG-ELC-PRX24',
     availableStock: 9,
     minStockLevel: 4,
     reorderLevel: 6,
@@ -155,11 +143,11 @@ export const initialSpareParts = [
   },
   {
     partId: 'SP-105',
-    partName: 'Viton Hydraulic Seal & O-Ring Kit',
+    partName: 'Viton Hydraulic Shaft Seal & Gasket Kit',
     mainCategory: 'Consumable',
-    subCategory: 'Seals & O-Rings',
-    partCategory: 'Seals & O-Rings',
-    partNumber: 'SG-SEL-VT450',
+    subCategory: 'Mechanical',
+    partCategory: 'Mechanical',
+    partNumber: 'SG-MEC-SEL450',
     availableStock: 5,
     minStockLevel: 3,
     reorderLevel: 6,
@@ -171,23 +159,23 @@ export const initialSpareParts = [
   },
   {
     partId: 'SP-106',
-    partName: 'Proportional Pressure Relief Solenoid Coil 24V',
+    partName: '3-Phase Power Contactor 32A 240VAC Coil',
     mainCategory: 'Critical',
     subCategory: 'Electrical',
     partCategory: 'Electrical',
-    partNumber: 'SG-ELC-SOL24V',
+    partNumber: 'SG-ELC-CNT32A',
     availableStock: 0,
     minStockLevel: 2,
     reorderLevel: 4,
     maxStockLevel: 10,
     unit: 'pcs',
     storageLocation: 'Rack C-04',
-    supplier: 'Bosch Rexroth India',
+    supplier: 'Schneider Electric India',
     lastUpdated: '2026-11-19',
   },
   {
     partId: 'SP-107',
-    partName: 'Ejector Guide Pin Bush 20mm Hardened',
+    partName: 'Ejector Guide Pin & Hardened Bush 20mm',
     mainCategory: 'Non-Critical',
     subCategory: 'Mechanical',
     partCategory: 'Mechanical',
@@ -200,6 +188,38 @@ export const initialSpareParts = [
     storageLocation: 'Rack D-02',
     supplier: 'Misumi India Pvt Ltd',
     lastUpdated: '2026-11-18',
+  },
+  {
+    partId: 'SP-108',
+    partName: 'MCB Circuit Breaker 3-Pole 63A & Relay Module',
+    mainCategory: 'Critical',
+    subCategory: 'Electrical',
+    partCategory: 'Electrical',
+    partNumber: 'SG-ELC-MCB63',
+    availableStock: 11,
+    minStockLevel: 4,
+    reorderLevel: 6,
+    maxStockLevel: 20,
+    unit: 'pcs',
+    storageLocation: 'Rack C-05',
+    supplier: 'ABB India Ltd',
+    lastUpdated: '2026-11-22',
+  },
+  {
+    partId: 'SP-109',
+    partName: 'HTD Timing Belt 8M & Drive Shaft Key Set',
+    mainCategory: 'Non-Critical',
+    subCategory: 'Mechanical',
+    partCategory: 'Mechanical',
+    partNumber: 'SG-MEC-BLT8M',
+    availableStock: 7,
+    minStockLevel: 3,
+    reorderLevel: 5,
+    maxStockLevel: 16,
+    unit: 'sets',
+    storageLocation: 'Rack D-04',
+    supplier: 'Fenner Drives India',
+    lastUpdated: '2026-11-21',
   },
 ];
 
@@ -222,7 +242,7 @@ export const initialStockTransactions = [
   {
     transactionId: 'TXN-2026-904',
     partId: 'SP-103',
-    partName: 'Synthetic High-Temp Toggle Grease Cartridge',
+    partName: 'Angular Contact Thrust Bearing 45mm',
     transactionType: 'Stock Out',
     quantity: 2,
     previousStock: 6,
@@ -232,12 +252,12 @@ export const initialStockTransactions = [
     purpose: 'Preventive Maintenance',
     transactionDate: '2026-11-23',
     updatedBy: 'Suresh Nair',
-    remarks: 'Used during monthly toggle pin lubrication (PM-2026-407).',
+    remarks: 'Replaced worn thrust bearing during scheduled PM (PM-2026-407).',
   },
   {
     transactionId: 'TXN-2026-903',
     partId: 'SP-105',
-    partName: 'Viton Hydraulic Seal & O-Ring Kit',
+    partName: 'Viton Hydraulic Shaft Seal & Gasket Kit',
     transactionType: 'Stock Out',
     quantity: 1,
     previousStock: 6,
@@ -247,12 +267,12 @@ export const initialStockTransactions = [
     purpose: 'Preventive Maintenance',
     transactionDate: '2026-11-23',
     updatedBy: 'Karan Mehta',
-    remarks: 'Replaced hydraulic manifold seals during scheduled PM.',
+    remarks: 'Replaced hydraulic manifold seals and gaskets during scheduled PM.',
   },
   {
     transactionId: 'TXN-2026-902',
     partId: 'SP-106',
-    partName: 'Proportional Pressure Relief Solenoid Coil 24V',
+    partName: '3-Phase Power Contactor 32A 240VAC Coil',
     transactionType: 'Stock Out',
     quantity: 2,
     previousStock: 2,
@@ -262,12 +282,12 @@ export const initialStockTransactions = [
     purpose: 'Breakdown',
     transactionDate: '2026-11-19',
     updatedBy: 'Karan Mehta',
-    remarks: 'Emergency replacement for hydraulic pressure drop (BD-2026-041).',
+    remarks: 'Emergency replacement for main motor contactor fault (BD-2026-041).',
   },
   {
     transactionId: 'TXN-2026-901',
     partId: 'SP-101',
-    partName: 'Ceramic Barrel Heater Band 240V',
+    partName: 'Ceramic Barrel Heater Band 240V 2.5kW',
     transactionType: 'Stock Out',
     quantity: 1,
     previousStock: 9,

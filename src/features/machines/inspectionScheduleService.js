@@ -19,6 +19,7 @@ export const WEEKDAY_OPTIONS = [
 export const TASK_STATUS_VARIANTS = {
   Upcoming: 'blue',
   Pending: 'orange',
+  'Rework Required': 'red',
   Submitted: 'orange',
   'Under Review': 'blue',
   Completed: 'green',
@@ -292,6 +293,7 @@ const deriveTaskStatus = (dueDateIso, todayIso, linkedChecksheet) => {
     if (linkedChecksheet.status === 'Closed') return 'Completed';
     if (linkedChecksheet.status === 'Engineer Approved') return 'Under Review';
     if (linkedChecksheet.status === 'Submitted') return 'Submitted';
+    if (linkedChecksheet.status === 'Rework Required') return 'Rework Required';
     // Draft never marks a task Completed
     if (dueDateIso < todayIso) return 'Overdue';
     return dueDateIso > todayIso ? 'Upcoming' : 'Pending';

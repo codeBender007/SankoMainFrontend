@@ -10,7 +10,6 @@ import {
   ClipboardList,
   ShieldCheck,
   Calendar,
-  CalendarClock,
   History,
   Boxes,
   Package,
@@ -23,8 +22,8 @@ import {
   PanelLeftClose,
   LogOut,
   X,
+  Layers,
 } from 'lucide-react';
-import sankoLogo from '../../assets/images/sanko-logo.png';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useAuth } from '../../context/AuthContext';
 
@@ -37,33 +36,63 @@ const mainMenus = [
     permission: 'dashboard.view',
   },
   {
-    id: 'machine-management',
-    name: 'Machine Management',
-    icon: Cpu,
+    id: 'asset-management',
+    name: 'Asset Management',
+    icon: Layers,
     subMenus: [
       {
-        name: 'Machine Status',
-        path: '/machines',
-        icon: Activity,
-        permission: 'machines.view_status',
+        id: 'machine-management',
+        name: 'Machine Management',
+        icon: Cpu,
+        subMenus: [
+          {
+            name: 'Machine Status',
+            path: '/machines',
+            activePaths: ['/machines', '/machines/details', '/machines/pm-checksheet'],
+            icon: Activity,
+            permission: 'machines.view_status',
+          },
+          {
+            name: 'Breakdown Management',
+            path: '/breakdowns',
+            icon: AlertTriangle,
+            permission: 'breakdowns.view',
+          },
+          {
+            name: 'RCA Management',
+            path: '/breakdowns/rca',
+            activePaths: [
+              '/breakdowns/rca',
+              '/breakdowns/rca/form',
+              '/breakdowns/rca/report',
+            ],
+            icon: FileText,
+            anyPermissions: ['breakdowns.submit_rca', 'breakdowns.close'],
+          },
+        ],
       },
       {
-        name: 'Machine Inspection',
-        path: '/machines/inspection-schedule',
-        icon: CalendarClock,
-        permission: 'inspections.view',
-      },
-      {
-        name: 'Breakdown Management',
-        path: '/breakdowns',
-        icon: AlertTriangle,
-        permission: 'breakdowns.view',
-      },
-      {
-        name: 'RCA Management',
-        path: '/breakdowns/rca',
-        icon: FileText,
-        anyPermissions: ['breakdowns.submit_rca', 'breakdowns.close'],
+        id: 'moulds-management',
+        name: 'Moulds Management',
+        icon: Boxes,
+        subMenus: [
+          {
+            name: 'Moulds Status',
+            path: '/assets/moulds',
+            activePaths: ['/assets/moulds', '/assets/moulds/details'],
+            icon: Activity,
+          },
+          {
+            name: 'Breakdown Management',
+            path: '/assets/moulds/breakdowns',
+            icon: AlertTriangle,
+          },
+          {
+            name: 'RCA Management',
+            path: '/assets/moulds/rca',
+            icon: FileText,
+          },
+        ],
       },
     ],
   },
@@ -92,16 +121,22 @@ const mainMenus = [
     icon: ShieldCheck,
     subMenus: [
       {
-        name: 'PM Calendar',
+        name: 'Maintenance Calendar',
         path: '/pm/calendar',
+        activePaths: ['/pm/calendar', '/machines/checksheet'],
         icon: Calendar,
-        permission: 'pm.view_calendar',
+        anyPermissions: ['pm.view_calendar', 'inspections.view'],
       },
       {
-        name: 'PM History',
-        path: '/pm/history',
+        name: 'Maintenance History',
+        path: '/maintenance/history',
+        activePaths: [
+          '/maintenance/history',
+          '/machines/inspection-history',
+          '/pm/history',
+        ],
         icon: History,
-        permission: 'pm.view_history',
+        anyPermissions: ['inspections.view', 'pm.view_history'],
       },
       {
         name: 'PM Failure Review',
@@ -167,7 +202,15 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
   const visibleMenus = mainMenus
     .map((menu) => {
       if (menu.subMenus) {
-        const allowedSubMenus = menu.subMenus.filter(isItemPermitted);
+        const allowedSubMenus = menu.subMenus
+          .map((sub) => {
+            if (sub.subMenus) {
+              const allowedLeafs = sub.subMenus.filter(isItemPermitted);
+              return allowedLeafs.length > 0 ? { ...sub, subMenus: allowedLeafs } : null;
+            }
+            return isItemPermitted(sub) ? sub : null;
+          })
+          .filter(Boolean);
         return allowedSubMenus.length > 0
           ? { ...menu, subMenus: allowedSubMenus }
           : null;
@@ -176,16 +219,42 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
     })
     .filter(Boolean);
 
+  const isLeafActive = (item, pathname) => {
+    if (Array.isArray(item.activePaths)) {
+      return item.activePaths.includes(pathname);
+    }
+    return pathname === item.path;
+  };
+
+  const menuMatchesPath = (menu, pathname) => {
+    if (!menu.subMenus) return pathname === menu.path;
+    return menu.subMenus.some((sub) =>
+      sub.subMenus
+        ? sub.subMenus.some((leaf) => isLeafActive(leaf, pathname))
+        : isLeafActive(sub, pathname)
+    );
+  };
+
   const activeParentId =
-    visibleMenus.find(
-      (menu) =>
-        menu.subMenus &&
-        menu.subMenus.some((sub) => location.pathname === sub.path)
-    )?.id || null;
+    visibleMenus.find((menu) => menu.subMenus && menuMatchesPath(menu, location.pathname))?.id ||
+    null;
+
+  const activeSectionId =
+    visibleMenus
+      .flatMap((menu) => menu.subMenus || [])
+      .find(
+        (sub) =>
+          sub.subMenus && sub.subMenus.some((leaf) => isLeafActive(leaf, location.pathname))
+      )?.id || null;
 
   const [menuSelection, setMenuSelection] = useState({
     pathname: location.pathname,
     menuId: activeParentId,
+  });
+
+  const [sectionSelection, setSectionSelection] = useState({
+    pathname: location.pathname,
+    sectionId: activeSectionId,
   });
 
   const expandedMenu =
@@ -193,11 +262,25 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
       ? menuSelection.menuId
       : activeParentId;
 
+  const expandedSection =
+    sectionSelection.pathname === location.pathname
+      ? sectionSelection.sectionId
+      : activeSectionId;
+
   const setExpandedMenu = (next) => {
     setMenuSelection((prev) => {
       const current = prev.pathname === location.pathname ? prev.menuId : activeParentId;
       const nextId = typeof next === 'function' ? next(current) : next;
       return { pathname: location.pathname, menuId: nextId };
+    });
+  };
+
+  const setExpandedSection = (next) => {
+    setSectionSelection((prev) => {
+      const current =
+        prev.pathname === location.pathname ? prev.sectionId : activeSectionId;
+      const nextId = typeof next === 'function' ? next(current) : next;
+      return { pathname: location.pathname, sectionId: nextId };
     });
   };
 
@@ -209,6 +292,10 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
       return;
     }
     setExpandedMenu((prev) => (prev === menuId ? null : menuId));
+  };
+
+  const handleSubSectionClick = (sectionId) => {
+    setExpandedSection((prev) => (prev === sectionId ? null : sectionId));
   };
 
   return (
@@ -234,9 +321,9 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
           {!isCollapsed ? (
             <div className="flex items-center overflow-hidden flex-1">
               <img
-                src={sankoLogo}
+                src={loginLogo}
                 alt="Sanko Gosei Ltd."
-                className="h-14 w-full max-w-[215px] object-contain object-left mix-blend-multiply"
+                className="h-12 w-auto max-w-[180px] object-contain object-left mix-blend-multiply"
               />
             </div>
           ) : (
@@ -286,8 +373,7 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
               const hasSubMenus = Boolean(menu.subMenus && menu.subMenus.length > 0);
               const isExpanded = expandedMenu === menu.id;
               const isParentActive =
-                hasSubMenus &&
-                menu.subMenus.some((sub) => location.pathname === sub.path);
+                hasSubMenus && menuMatchesPath(menu, location.pathname);
 
               // Direct navigation item (Dashboard)
               if (!hasSubMenus) {
@@ -377,30 +463,105 @@ const Sidebar = ({ isCollapsed, setIsCollapsed, isMobileOpen, setIsMobileOpen })
                         <ul className="ml-5 pl-3 border-l-2 border-[#e2e8f0] space-y-1 py-0.5">
                           {menu.subMenus.map((sub) => {
                             const SubIcon = sub.icon;
+                            const hasNestedSubMenus = Boolean(sub.subMenus && sub.subMenus.length > 0);
+
+                            if (hasNestedSubMenus) {
+                              const isSectionExpanded = expandedSection === sub.id;
+                              const isSectionActive = sub.subMenus.some((leaf) =>
+                                isLeafActive(leaf, location.pathname)
+                              );
+                              return (
+                                <li key={sub.id} className="space-y-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => handleSubSectionClick(sub.id)}
+                                    className={`w-full group flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-[13px] transition-all cursor-pointer ${
+                                      isSectionActive
+                                        ? 'bg-[#eef4ff] text-[#0b57d0] font-bold'
+                                        : isSectionExpanded
+                                        ? 'bg-[#f8fafc] text-[#0f172a] font-semibold'
+                                        : 'text-[#475569] font-semibold hover:bg-[#f8fafc] hover:text-[#0f172a]'
+                                    }`}
+                                  >
+                                    <span className="flex items-center gap-2.5 min-w-0">
+                                      <SubIcon
+                                        className={`w-4 h-4 shrink-0 ${
+                                          isSectionActive
+                                            ? 'text-[#0b57d0]'
+                                            : 'text-[#64748b] group-hover:text-[#0f172a]'
+                                        }`}
+                                      />
+                                      <span className="truncate">{sub.name}</span>
+                                    </span>
+                                    {isSectionExpanded ? (
+                                      <ChevronDown className="w-3.5 h-3.5 shrink-0 text-[#0b57d0]" />
+                                    ) : (
+                                      <ChevronRight className="w-3.5 h-3.5 shrink-0 text-[#94a3b8]" />
+                                    )}
+                                  </button>
+
+                                  <div
+                                    className={`grid transition-all duration-300 ease-in-out ${
+                                      isSectionExpanded
+                                        ? 'grid-rows-[1fr] opacity-100'
+                                        : 'grid-rows-[0fr] opacity-0'
+                                    }`}
+                                  >
+                                    <div className="overflow-hidden">
+                                      <ul className="ml-3.5 pl-2.5 border-l border-[#e2e8f0] space-y-0.5 py-0.5">
+                                        {sub.subMenus.map((leaf) => {
+                                          const LeafIcon = leaf.icon;
+                                          const leafActive = isLeafActive(leaf, location.pathname);
+                                          return (
+                                            <li key={leaf.path}>
+                                              <NavLink
+                                                to={leaf.path}
+                                                end
+                                                onClick={() => setIsMobileOpen(false)}
+                                                className={`group flex items-center gap-2 px-2.5 py-1.5 rounded-lg text-[12.5px] transition-all ${
+                                                  leafActive
+                                                    ? 'bg-[#0b57d0]/10 text-[#0b57d0] font-bold'
+                                                    : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
+                                                }`}
+                                              >
+                                                <LeafIcon
+                                                  className={`w-3.5 h-3.5 shrink-0 ${
+                                                    leafActive
+                                                      ? 'text-[#0b57d0]'
+                                                      : 'text-[#94a3b8] group-hover:text-[#475569]'
+                                                  }`}
+                                                />
+                                                <span className="truncate">{leaf.name}</span>
+                                              </NavLink>
+                                            </li>
+                                          );
+                                        })}
+                                      </ul>
+                                    </div>
+                                  </div>
+                                </li>
+                              );
+                            }
+
+                            const subActive = isLeafActive(sub, location.pathname);
                             return (
                               <li key={sub.path}>
                                 <NavLink
                                   to={sub.path}
                                   end
                                   onClick={() => setIsMobileOpen(false)}
-                                  className={({ isActive }) =>
-                                    `group flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition-all ${isActive
+                                  className={`group flex items-center gap-2.5 px-3 py-2 rounded-xl text-[13px] transition-all ${subActive
                                       ? 'bg-[#eef4ff] text-[#0b57d0] font-bold'
                                       : 'text-[#64748b] font-medium hover:bg-[#f8fafc] hover:text-[#0f172a]'
-                                    }`
-                                  }
+                                    }`}
                                 >
-                                  {({ isActive }) => (
-                                    <>
-                                      <SubIcon
-                                        className={`w-4 h-4 shrink-0 transition-colors ${isActive
-                                          ? 'text-[#0b57d0]'
-                                          : 'text-[#94a3b8] group-hover:text-[#475569]'
-                                          }`}
-                                      />
-                                      <span className="truncate">{sub.name}</span>
-                                    </>
-                                  )}
+                                  <SubIcon
+                                    className={`w-4 h-4 shrink-0 transition-colors ${subActive
+                                      ? 'text-[#0b57d0]'
+                                      : 'text-[#94a3b8] group-hover:text-[#475569]'
+                                      }`}
+                                  />
+                                  <span className="truncate">{sub.name}</span>
                                 </NavLink>
                               </li>
                             );

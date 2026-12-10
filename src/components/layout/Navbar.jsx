@@ -2,13 +2,18 @@ import { useState, useRef, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { Menu, ChevronDown, User, Settings, LogOut } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
+import NotificationBell from '../common/NotificationBell';
 
 const pageTitles = {
   '/dashboard': 'Dashboard',
+  '/assets/moulds': 'Moulds Status',
+  '/assets/moulds/details': 'Mould Details',
+  '/assets/moulds/breakdowns': 'Mould Breakdown Management',
+  '/assets/moulds/rca': 'Mould RCA Management',
   '/machines': 'Machine Status',
-  '/machines/inspection-schedule': 'Machine Inspection',
+  '/machines/inspection-schedule': 'Maintenance Calendar',
   '/machines/checksheet': 'Machine Checksheet',
-  '/machines/inspection-history': 'Machine Inspection History',
+  '/machines/inspection-history': 'Maintenance History',
   '/machines/pm-checksheet': 'PM Checksheet',
   '/breakdowns': 'Breakdown Management',
   '/breakdowns/rca': 'RCA Management',
@@ -17,9 +22,10 @@ const pageTitles = {
   '/machines/details': 'Machine Details',
   '/production': 'Production Monitoring',
   '/production/plan': 'Production Plan',
-  '/pm/calendar': 'PM Calendar',
+  '/pm/calendar': 'Maintenance Calendar',
   '/pm/checklist': 'PM Checklist',
-  '/pm/history': 'PM History',
+  '/maintenance/history': 'Maintenance History',
+  '/pm/history': 'Maintenance History',
   '/pm/failure-review': 'PM Failure Review',
   '/pm/failure-review/report': 'PM Failure Report',
   '/inventory/spare-parts': 'Spare Parts Inventory',
@@ -75,8 +81,10 @@ const Navbar = ({ onOpenMobileSidebar }) => {
         </h1>
       </div>
 
-      {/* Right: User Profile */}
+      {/* Right: Notification Bell + User Profile */}
       <div className="flex items-center gap-3 sm:gap-4">
+        <NotificationBell />
+
         {/* User Profile Dropdown */}
         <div className="relative" ref={profileRef}>
           <button

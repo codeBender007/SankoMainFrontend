@@ -7,6 +7,7 @@ export const MACHINE_CHECKSHEETS_STORAGE_KEY = 'sanko_gosei_machine_checksheets_
 // Draft -> Submitted -> Engineer Approved -> Closed
 export const CHECKSHEET_WORKFLOW_STATUSES = [
   'Draft',
+  'Rework Required',
   'Submitted',
   'Engineer Approved',
   'Closed',
@@ -14,6 +15,7 @@ export const CHECKSHEET_WORKFLOW_STATUSES = [
 
 export const CHECKSHEET_STATUS_VARIANTS = {
   Draft: 'slate',
+  'Rework Required': 'red',
   Submitted: 'orange',
   'Engineer Approved': 'blue',
   Closed: 'green',

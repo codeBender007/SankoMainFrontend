@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
+import { useNotifications } from '../../context/NotificationContext';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { calculateDowntimeMinutes, formatDowntime } from './breakdownData';
@@ -135,6 +136,7 @@ const RCAReportView = () => {
 
   const { user, hasPermission } = useAuth();
   const { breakdowns, rcaReports, approveAndCloseRca } = useBreakdowns();
+  const { notify } = useNotifications();
 
   const report =
     rcaReports.find((r) => r.rcaId === rcaIdParam) || rcaReports[0] || null;
@@ -229,6 +231,13 @@ const RCAReportView = () => {
     );
     if (approved) {
       setJustApproved(true);
+      notify({
+        type: 'success',
+        title: 'RCA Approved & Closed',
+        message: `RCA Report ${report.rcaId} for ${report.breakdownId} approved and closed.`,
+        roles: ['Admin', 'Engineer', 'Production Engineer'],
+        route: '/breakdowns/rca',
+      });
     }
   };
 
