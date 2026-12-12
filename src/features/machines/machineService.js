@@ -383,6 +383,42 @@ export const machineRecentBreakdowns = [
   },
 ];
 
+const toNullIfBlank = (val) => {
+  if (val === undefined || val === null) return null;
+  const trimmed = String(val).trim();
+  return trimmed === '' ? null : trimmed;
+};
+
+const toIntOrNull = (val) => {
+  const cleaned = toNullIfBlank(val);
+  if (cleaned === null) return null;
+  const num = Number(cleaned);
+  return Number.isInteger(num) ? num : null;
+};
+
+const toFloatOrNull = (val) => {
+  const cleaned = toNullIfBlank(val);
+  if (cleaned === null) return null;
+  const num = Number(cleaned);
+  return Number.isFinite(num) ? num : null;
+};
+
+const buildMachinePayload = (payload = {}) => ({
+  MainMachine: toNullIfBlank(payload.MainMachine ?? payload.equipmentType),
+  Sno: toIntOrNull(payload.Sno ?? payload.sno),
+  MachineName: toNullIfBlank(payload.MachineName ?? payload.name) || '',
+  Category: toNullIfBlank(payload.Category ?? payload.category),
+  MachineSrNo: toNullIfBlank(payload.MachineSrNo ?? payload.machineSrNo),
+  Model: toNullIfBlank(payload.Model ?? payload.model),
+  Make: toNullIfBlank(payload.Make ?? payload.make),
+  Type: toNullIfBlank(payload.Type ?? payload.type),
+  SerialNo: toNullIfBlank(payload.SerialNo ?? payload.serialNo),
+  YearOfManu: toIntOrNull(payload.YearOfManu ?? payload.yearOfManufacture),
+  InstalLDate: toNullIfBlank(payload.InstalLDate ?? payload.installationDate),
+  MaxConnect: toNullIfBlank(payload.MaxConnect ?? payload.maxLoad),
+  ApproxCostInr: toFloatOrNull(payload.ApproxCostInr ?? payload.approxCost),
+});
+
 // Backend API methods for Machine Master (/api/machines)
 export const machineService = {
   async fetchMachines(params = {}) {
@@ -441,13 +477,16 @@ export const machineService = {
   },
 
   async createMachine(payload) {
-    const res = await apiClient.post('/api/machines', payload);
+    const res = await apiClient.post('/api/machines', buildMachinePayload(payload));
     const raw = res?.machine ?? res?.data ?? res;
     return normalizeMachine(raw);
   },
 
   async updateMachine(id, payload) {
-    const res = await apiClient.put(`/api/machines/${encodeURIComponent(id)}`, payload);
+    const res = await apiClient.put(
+      `/api/machines/${encodeURIComponent(id)}`,
+      buildMachinePayload(payload)
+    );
     const raw = res?.machine ?? res?.data ?? res;
     return normalizeMachine(raw);
   },

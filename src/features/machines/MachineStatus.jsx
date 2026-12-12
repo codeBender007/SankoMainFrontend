@@ -8,47 +8,27 @@ import Modal from '../../components/common/Modal';
 import SearchInput from '../../components/common/SearchInput';
 import TablePagination from '../../components/common/TablePagination';
 import { usePagination } from '../../hooks/usePagination';
-import { MACHINE_STATUSES, CATEGORY_FIELDS, machineService } from './machineService';
+import { machineService } from './machineService';
 import { getMachineChecksheetPermissions } from './checksheetService';
 import ExcelUploadModal from './ExcelUploadModal';
-
-const ID_PREFIX = {
-  'Injection Moulding Machine': 'IMM',
-  'Twin Loader': 'TL',
-  'Hot Air Dryer': 'HAD',
-  'Mold Temperature Controller': 'MTC',
-  Robot: 'RBT',
-  Grinder: 'GRD',
-  Utilities: 'UTL',
-  Assembly: 'ASM',
-};
 
 const inputCls =
   'w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] focus:outline-none focus:border-[#0b57d0]';
 
-const emptyForm = (machines, equipmentType = '') => {
-  const prefix = ID_PREFIX[equipmentType] || 'MCH';
-  const count = machines.filter((m) => m.id.startsWith(`${prefix}-`)).length + 1;
-  return {
-    id: `${prefix}-${String(count).padStart(2, '0')}`,
-    name: '',
-    equipmentType,
-    category: '',
-    make: '',
-    model: '',
-    type: 'Electrical',
-    serialNo: '',
-    yearOfManufacture: '',
-    installationDate: '',
-    maxLoad: '',
-    machineSrNo: '',
-    approxCost: '',
-    remarks: '',
-    status: 'Running',
-    runningHours: '0',
-    lastMaintenance: '2026-11-20',
-  };
-};
+const emptyForm = (machines, mainMachine = '') => ({
+  MainMachine: mainMachine,
+  Sno: machines.length > 0 ? String(machines.length + 1) : '',
+  MachineName: '',
+  Category: '',
+  MachineSrNo: '',
+  Model: '',
+  Make: '',
+  Type: '',
+  SerialNo: '',
+  YearOfManu: '',
+  InstalLDate: '',
+  MaxConnect: '',
+});
 
 const toIsoDateInput = (value) => {
   if (!value || value === '—') return '';
@@ -60,11 +40,6 @@ const toIsoDateInput = (value) => {
   const mm = String(parsed.getMonth() + 1).padStart(2, '0');
   const dd = String(parsed.getDate()).padStart(2, '0');
   return `${yyyy}-${mm}-${dd}`;
-};
-
-const toNumericHoursInput = (value) => {
-  const digits = String(value ?? '').replace(/[^0-9]/g, '');
-  return digits || '0';
 };
 
 const MachineStatus = () => {
@@ -104,6 +79,7 @@ const MachineStatus = () => {
   // Add / Edit Machine Popup Modal State
   const [isMachineModalOpen, setIsMachineModalOpen] = useState(false);
   const [editingMachineId, setEditingMachineId] = useState(null);
+  const [isCustomMainMachine, setIsCustomMainMachine] = useState(false);
   const [isUploadModalOpen, setIsUploadModalOpen] = useState(false);
   const [formData, setFormData] = useState(() => emptyForm(machines));
   const [modalError, setModalError] = useState('');
@@ -127,8 +103,6 @@ const MachineStatus = () => {
     { key: 'maxLoad', label: 'MAX CONNECTED LOAD' },
   ];
 
-  const formHasField = (key) => (CATEGORY_FIELDS[formData.equipmentType] || []).includes(key);
-
   const mainMachineOptions = (() => {
     const fromApi = Array.isArray(machineFilterOptions?.main_machines)
       ? machineFilterOptions.main_machines.filter(Boolean)
@@ -144,9 +118,25 @@ const MachineStatus = () => {
   })();
 
   const formCategoryOptions =
-    formData.equipmentType && !mainMachineOptions.includes(formData.equipmentType)
-      ? [formData.equipmentType, ...mainMachineOptions]
+    formData.MainMachine && !mainMachineOptions.includes(formData.MainMachine)
+      ? [formData.MainMachine, ...mainMachineOptions]
       : mainMachineOptions;
+
+  const categorySelectOptions = Array.from(
+    new Set([
+      'A',
+      'B',
+      'C',
+      ...(Array.isArray(machineFilterOptions?.categories)
+        ? machineFilterOptions.categories.filter(Boolean)
+        : []),
+      ...(formData.Category ? [formData.Category] : []),
+    ])
+  );
+
+  const makeDatalistOptions = Array.isArray(machineFilterOptions?.makes)
+    ? machineFilterOptions.makes.filter(Boolean)
+    : [];
 
   const filteredMachines = machines.filter((machine) => {
     const matchesType =
@@ -176,6 +166,7 @@ const MachineStatus = () => {
     if (!canAddMachine) return;
     setEditingMachineId(null);
     setModalError('');
+    setIsCustomMainMachine(false);
     const defaultCategory =
       typeFilter === 'All' ? mainMachineOptions[0] || '' : typeFilter;
     setFormData(emptyForm(machines, defaultCategory));
@@ -186,27 +177,29 @@ const MachineStatus = () => {
     if (!canEditMachine || !machine) return;
     setEditingMachineId(machine.id);
     setModalError('');
+    setIsCustomMainMachine(false);
+
     const mapMachineToForm = (m) => ({
-      id: m.id || '',
-      name: m.name || '',
-      equipmentType: m.equipmentType || mainMachineOptions[0] || '',
-      category: m.category || '',
-      make: m.make || '',
-      model: m.model || '',
-      type: m.type || 'Electrical',
-      serialNo: m.serialNo || '',
-      yearOfManufacture: m.yearOfManufacture || '',
-      installationDate: toIsoDateInput(m.installationDate),
-      maxLoad: m.maxLoad || '',
-      machineSrNo: m.machineSrNo || '',
-      approxCost:
-        m.approxCost !== null && m.approxCost !== undefined
-          ? String(m.approxCost)
-          : '',
-      remarks: m.remarks || '',
-      status: MACHINE_STATUSES.includes(m.status) ? m.status : 'Running',
-      runningHours: toNumericHoursInput(m.runningHours),
-      lastMaintenance: toIsoDateInput(m.lastMaintenance) || '2026-11-20',
+      MainMachine: m.MainMachine ?? m.equipmentType ?? '',
+      Sno:
+        m.Sno !== undefined && m.Sno !== null
+          ? String(m.Sno)
+          : m.sno !== undefined && m.sno !== null
+            ? String(m.sno)
+            : '',
+      MachineName: m.MachineName ?? m.name ?? '',
+      Category: m.Category ?? m.category ?? '',
+      MachineSrNo: m.MachineSrNo ?? m.machineSrNo ?? '',
+      Model: m.Model ?? m.model ?? '',
+      Make: m.Make ?? m.make ?? '',
+      Type: m.Type ?? m.type ?? '',
+      SerialNo: m.SerialNo ?? m.serialNo ?? '',
+      YearOfManu:
+        m.YearOfManu !== undefined && m.YearOfManu !== null
+          ? String(m.YearOfManu)
+          : m.yearOfManufacture || '',
+      InstalLDate: toIsoDateInput(m.InstalLDate ?? m.installationDate),
+      MaxConnect: m.MaxConnect ?? m.maxLoad ?? '',
     });
 
     setFormData(mapMachineToForm(machine));
@@ -258,22 +251,8 @@ const MachineStatus = () => {
   const handleCloseMachineModal = () => {
     setIsMachineModalOpen(false);
     setEditingMachineId(null);
+    setIsCustomMainMachine(false);
     setModalError('');
-  };
-
-  const handleTypeChange = (equipmentType) => {
-    if (editingMachineId) {
-      const nextHasCategory = (CATEGORY_FIELDS[equipmentType] || []).includes('category');
-      setFormData((prev) => ({
-        ...prev,
-        equipmentType,
-        category: nextHasCategory ? prev.category : '',
-      }));
-      return;
-    }
-    // Switching category in Add mode regenerates the ID and category-specific fields
-    const { id, category } = emptyForm(machines, equipmentType);
-    setFormData({ ...formData, equipmentType, id, category });
   };
 
   const handleMachineFormSubmit = async (e) => {
@@ -281,21 +260,18 @@ const MachineStatus = () => {
     setModalError('');
 
     const payload = {
-      id: formData.id.trim().toUpperCase(),
-      name: formData.name.trim(),
-      equipmentType: formData.equipmentType,
-      category: formHasField('category') ? formData.category : '',
-      machineSrNo: formData.machineSrNo?.trim() || '',
-      model: formData.model.trim(),
-      make: formData.make.trim(),
-      type: formData.type,
-      serialNo: formData.serialNo.trim(),
-      yearOfManufacture: formData.yearOfManufacture.trim(),
-      installationDate: formData.installationDate || '',
-      maxLoad: formData.maxLoad.trim(),
-      approxCost: formData.approxCost?.trim() || null,
-      remarks: formData.remarks?.trim() || '',
-      status: formData.status,
+      MainMachine: formData.MainMachine,
+      Sno: formData.Sno,
+      MachineName: formData.MachineName,
+      Category: formData.Category,
+      MachineSrNo: formData.MachineSrNo,
+      Model: formData.Model,
+      Make: formData.Make,
+      Type: formData.Type,
+      SerialNo: formData.SerialNo,
+      YearOfManu: formData.YearOfManu,
+      InstalLDate: formData.InstalLDate,
+      MaxConnect: formData.MaxConnect,
     };
 
     setIsSubmitting(true);
@@ -303,11 +279,12 @@ const MachineStatus = () => {
       if (editingMachineId) {
         if (!canEditMachine) return;
         await updateMachine(editingMachineId, payload);
+        await refreshMachines();
         handleCloseMachineModal();
         notify({
           type: 'success',
           title: 'Machine Updated',
-          message: `Machine ${editingMachineId} updated successfully.`,
+          message: `Machine "${formData.MachineName.trim()}" updated successfully.`,
           route: '/machines',
         });
         return;
@@ -315,15 +292,21 @@ const MachineStatus = () => {
 
       if (!canAddMachine) return;
       const created = await addMachine(payload);
+      await refreshMachines();
       handleCloseMachineModal();
       notify({
         type: 'success',
         title: 'Machine Created',
-        message: `Machine ${created?.id || payload.id} created successfully.`,
+        message: `Machine "${created?.name || formData.MachineName.trim()}" created successfully.`,
         route: '/machines',
       });
     } catch (err) {
-      setModalError(err?.message || 'Failed to save machine record.');
+      const detail = err?.data?.detail;
+      setModalError(
+        (typeof detail === 'string' && detail) ||
+          err?.message ||
+          'Failed to save machine record.'
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -632,203 +615,238 @@ const MachineStatus = () => {
           )}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Category *</label>
-              <select
-                value={formData.equipmentType}
-                onChange={(e) => handleTypeChange(e.target.value)}
-                className={inputCls}
-              >
-                {formCategoryOptions.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
+              <div className="flex items-center justify-between mb-1.5">
+                <label className="block font-bold text-[#334155]">
+                  Main Machine Name
+                </label>
+                {mainMachineOptions.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => setIsCustomMainMachine((prev) => !prev)}
+                    className="text-[11px] font-bold text-[#0b57d0] hover:underline cursor-pointer"
+                  >
+                    {isCustomMainMachine ? 'Select Existing' : '+ Custom'}
+                  </button>
+                )}
+              </div>
+              {isCustomMainMachine || mainMachineOptions.length === 0 ? (
+                <input
+                  type="text"
+                  value={formData.MainMachine}
+                  onChange={(e) =>
+                    setFormData({ ...formData, MainMachine: e.target.value })
+                  }
+                  placeholder="e.g. INJECTION MOULDING MACHINE"
+                  className={inputCls}
+                />
+              ) : (
+                <select
+                  value={formData.MainMachine}
+                  onChange={(e) => {
+                    if (e.target.value === '__CUSTOM__') {
+                      setIsCustomMainMachine(true);
+                      setFormData({ ...formData, MainMachine: '' });
+                    } else {
+                      setFormData({ ...formData, MainMachine: e.target.value });
+                    }
+                  }}
+                  className={inputCls}
+                >
+                  <option value="">Select Main Machine</option>
+                  {formCategoryOptions.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                  <option value="__CUSTOM__">+ Custom Main Machine...</option>
+                </select>
+              )}
             </div>
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Machine ID</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                S.No.
+              </label>
               <input
-                type="text"
-                value={formData.id}
-                disabled={Boolean(editingMachineId)}
-                onChange={(e) => setFormData({ ...formData, id: e.target.value })}
-                className={`${inputCls} font-bold disabled:opacity-65 disabled:cursor-not-allowed`}
-                required
+                type="number"
+                min="1"
+                value={formData.Sno}
+                onChange={(e) =>
+                  setFormData({ ...formData, Sno: e.target.value })
+                }
+                placeholder="Optional serial row no."
+                className={inputCls}
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Machine Name</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Machine Name *
+              </label>
               <input
                 type="text"
-                value={formData.name}
-                onChange={(e) => setFormData({ ...formData, name: e.target.value })}
-                placeholder="e.g. Toshiba 220T Servo"
+                value={formData.MachineName}
+                onChange={(e) =>
+                  setFormData({ ...formData, MachineName: e.target.value })
+                }
+                placeholder="e.g. INJECTION MOULDING 660 TON I"
                 className={inputCls}
                 required
               />
             </div>
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Make</label>
-              <input
-                type="text"
-                value={formData.make}
-                onChange={(e) => setFormData({ ...formData, make: e.target.value })}
-                placeholder="e.g. Milacron"
-                className={inputCls}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Model</label>
-              <input
-                type="text"
-                value={formData.model}
-                onChange={(e) => setFormData({ ...formData, model: e.target.value })}
-                placeholder="e.g. OMEGA 350-41 OZ"
-                className={inputCls}
-                required
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Serial No</label>
-              <input
-                type="text"
-                value={formData.serialNo}
-                onChange={(e) => setFormData({ ...formData, serialNo: e.target.value })}
-                className={inputCls}
-                required
-              />
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Type</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Category
+              </label>
               <select
-                value={formData.type}
-                onChange={(e) => setFormData({ ...formData, type: e.target.value })}
+                value={formData.Category}
+                onChange={(e) =>
+                  setFormData({ ...formData, Category: e.target.value })
+                }
                 className={inputCls}
               >
-                {['Electrical', 'Servo', 'Hydraulic', 'Hybrid', 'All Electrical'].map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Year of Manufacture</label>
-              <input
-                type="text"
-                value={formData.yearOfManufacture}
-                onChange={(e) => setFormData({ ...formData, yearOfManufacture: e.target.value })}
-                placeholder="e.g. 2022"
-                className={inputCls}
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Max Connected Load</label>
-              <input
-                type="text"
-                value={formData.maxLoad}
-                onChange={(e) => setFormData({ ...formData, maxLoad: e.target.value })}
-                placeholder="e.g. 150 A / 2.5 KW"
-                className={inputCls}
-              />
-            </div>
-          </div>
-
-          {formHasField('category') && (
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Category (A / B / C)</label>
-              <select
-                value={formData.category}
-                onChange={(e) => setFormData({ ...formData, category: e.target.value })}
-                className={inputCls}
-              >
-                {['', 'A', 'B', 'C'].map((c) => (
+                <option value="">—</option>
+                {categorySelectOptions.map((c) => (
                   <option key={c} value={c}>
-                    {c || '—'}
+                    {c}
                   </option>
                 ))}
               </select>
             </div>
-          )}
-
-          <div>
-            <label className="block font-bold text-[#334155] mb-1.5">Current Status</label>
-            <select
-              value={formData.status}
-              onChange={(e) => setFormData({ ...formData, status: e.target.value })}
-              className={inputCls}
-            >
-              {MACHINE_STATUSES.map((status) => (
-                <option key={status} value={status}>
-                  {status}
-                </option>
-              ))}
-            </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Installation Date</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Machine Sr. No.
+              </label>
               <input
-                type="date"
-                value={formData.installationDate}
-                onChange={(e) => setFormData({ ...formData, installationDate: e.target.value })}
+                type="text"
+                value={formData.MachineSrNo}
+                onChange={(e) =>
+                  setFormData({ ...formData, MachineSrNo: e.target.value })
+                }
+                placeholder="e.g. 11"
                 className={inputCls}
               />
             </div>
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Running Hours</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Model
+              </label>
+              <input
+                type="text"
+                value={formData.Model}
+                onChange={(e) =>
+                  setFormData({ ...formData, Model: e.target.value })
+                }
+                placeholder="e.g. OMEGA 660-85 OZ"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Make
+              </label>
+              <input
+                type="text"
+                list="machine-make-options"
+                value={formData.Make}
+                onChange={(e) =>
+                  setFormData({ ...formData, Make: e.target.value })
+                }
+                placeholder="e.g. MILACRON"
+                className={inputCls}
+              />
+              <datalist id="machine-make-options">
+                {makeDatalistOptions.map((mk) => (
+                  <option key={mk} value={mk} />
+                ))}
+              </datalist>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Type
+              </label>
+              <input
+                type="text"
+                list="machine-type-options"
+                value={formData.Type}
+                onChange={(e) =>
+                  setFormData({ ...formData, Type: e.target.value })
+                }
+                placeholder="e.g. SERVO, ELECTRICAL"
+                className={inputCls}
+              />
+              <datalist id="machine-type-options">
+                {['SERVO', 'ELECTRICAL', 'Hydraulic', 'Hybrid', 'All Electrical'].map(
+                  (t) => (
+                    <option key={t} value={t} />
+                  )
+                )}
+              </datalist>
+            </div>
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Serial No.
+              </label>
+              <input
+                type="text"
+                value={formData.SerialNo}
+                onChange={(e) =>
+                  setFormData({ ...formData, SerialNo: e.target.value })
+                }
+                placeholder="e.g. DJ601DA010100"
+                className={inputCls}
+              />
+            </div>
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Year of Manufacture
+              </label>
               <input
                 type="number"
-                min="0"
-                value={formData.runningHours}
-                onChange={(e) => setFormData({ ...formData, runningHours: e.target.value })}
+                min="1900"
+                max="2100"
+                value={formData.YearOfManu}
+                onChange={(e) =>
+                  setFormData({ ...formData, YearOfManu: e.target.value })
+                }
+                placeholder="e.g. 2017"
                 className={inputCls}
-                required
-              />
-            </div>
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Last Maintenance Date</label>
-              <input
-                type="date"
-                value={formData.lastMaintenance}
-                onChange={(e) => setFormData({ ...formData, lastMaintenance: e.target.value })}
-                className={inputCls}
-                required
               />
             </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Machine SR No (Client Ref)</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Installation Date
+              </label>
               <input
-                type="text"
-                value={formData.machineSrNo || ''}
-                onChange={(e) => setFormData({ ...formData, machineSrNo: e.target.value })}
-                placeholder="e.g. SR-01"
+                type="date"
+                value={formData.InstalLDate}
+                onChange={(e) =>
+                  setFormData({ ...formData, InstalLDate: e.target.value })
+                }
                 className={inputCls}
               />
             </div>
             <div>
-              <label className="block font-bold text-[#334155] mb-1.5">Approx. Cost</label>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Max Connected Load
+              </label>
               <input
-                type="number"
-                step="0.01"
-                min="0"
-                value={formData.approxCost || ''}
-                onChange={(e) => setFormData({ ...formData, approxCost: e.target.value })}
-                placeholder="Optional numeric cost"
+                type="text"
+                value={formData.MaxConnect}
+                onChange={(e) =>
+                  setFormData({ ...formData, MaxConnect: e.target.value })
+                }
+                placeholder="e.g. 200 A or 2.5 KW"
                 className={inputCls}
               />
             </div>
