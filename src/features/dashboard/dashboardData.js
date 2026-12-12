@@ -234,6 +234,34 @@ export const TEMP_SAMPLE_MONTHLY_PRODUCTION_PERFORMANCE = [
   { month: 'December', targetProduction: 16000, actualProduction: 15400 },
 ];
 
+// Aggregate Production Performance (Target vs Actual) by machine
+export const buildMachineProductionPerformance = (records = []) => {
+  if (!Array.isArray(records) || records.length === 0) return [];
+
+  const byMachine = new Map();
+
+  records.forEach((record) => {
+    const machineId = String(record?.machineId || '').trim();
+    const machineName = String(record?.machineName || '').trim();
+    const key = machineId || machineName;
+    if (!key) return;
+
+    const existing = byMachine.get(key) || {
+      machineId: key,
+      machineLabel: machineId || machineName,
+      fullMachineName: machineId && machineName ? `${machineId} — ${machineName}` : key,
+      targetProduction: 0,
+      actualProduction: 0,
+    };
+
+    existing.targetProduction += Number(record?.targetOutput ?? record?.targetProducts ?? 0);
+    existing.actualProduction += Number(record?.actualGoodParts ?? record?.actualProduced ?? 0);
+    byMachine.set(key, existing);
+  });
+
+  return Array.from(byMachine.values());
+};
+
 // Temporary Inventory Stock Analysis sample dataset (replace with backend API data later)
 export const TEMP_SAMPLE_INVENTORY_STOCK_ANALYSIS = [
   { status: 'Available Stock', items: 75, color: '#059669' },

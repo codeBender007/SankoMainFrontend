@@ -59,18 +59,6 @@ const loadAvailablePlans = () => {
     : initialProductionPlans;
 };
 
-const achievementBadge = (pct) => {
-  if (pct >= 95) return 'bg-[#e8f8ef] text-[#15803d]';
-  if (pct >= 85) return 'bg-[#fff4e5] text-[#c2410c]';
-  return 'bg-[#feeceb] text-[#b91c1c]';
-};
-
-const achievementBar = (pct) => {
-  if (pct >= 95) return 'bg-[#16a34a]';
-  if (pct >= 85) return 'bg-[#ea580c]';
-  return 'bg-[#dc2626]';
-};
-
 const ProductionMonitoring = () => {
   const { activeRole, hasPermission } = useAuth();
   const [records, setRecords] = useState(loadInitialMonitoringRecords);
@@ -332,8 +320,6 @@ const ProductionMonitoring = () => {
                 <th className="py-3.5 px-4">Planned Qty</th>
                 <th className="py-3.5 px-4">Actual</th>
                 <th className="py-3.5 px-4">Rejected</th>
-                <th className="py-3.5 px-4">Good Production</th>
-                <th className="py-3.5 px-4">Achievement (%)</th>
                 <th className="py-3.5 px-4">Production Date</th>
                 <th className="py-3.5 px-4">Breakdown</th>
                 <th className="py-3.5 px-4 text-right">Actions</th>
@@ -341,14 +327,6 @@ const ProductionMonitoring = () => {
             </thead>
             <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
               {paginatedRecords.map((row) => {
-                const goodQty = calculateGoodProduction(
-                  row.actualProduction,
-                  row.rejectedQuantity
-                );
-                const achievementPct = calculateAchievementPct(
-                  goodQty,
-                  row.plannedQuantity
-                );
                 const isHighRejection = row.rejectedQuantity >= 30;
 
                 return (
@@ -383,28 +361,6 @@ const ProductionMonitoring = () => {
                       >
                         {row.rejectedQuantity} pcs
                       </span>
-                    </td>
-                    <td className="py-3.5 px-4 font-bold text-[#15803d] whitespace-nowrap">
-                      {goodQty.toLocaleString()}
-                    </td>
-                    <td className="py-3.5 px-4 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${achievementBadge(
-                            achievementPct
-                          )}`}
-                        >
-                          {achievementPct}%
-                        </span>
-                        <div className="w-14 h-1.5 bg-[#e2e8f0] rounded-full overflow-hidden hidden sm:block">
-                          <div
-                            className={`h-full rounded-full ${achievementBar(
-                              achievementPct
-                            )}`}
-                            style={{ width: `${Math.min(achievementPct, 100)}%` }}
-                          />
-                        </div>
-                      </div>
                     </td>
                     <td className="py-3.5 px-4 font-semibold text-[#334155] whitespace-nowrap">
                       {row.date}
@@ -447,7 +403,7 @@ const ProductionMonitoring = () => {
 
               {filteredRecords.length === 0 && (
                 <tr>
-                  <td colSpan={10} className="py-10 text-center text-sm text-[#64748b]">
+                  <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
                     No production records found for the selected filters.
                   </td>
                 </tr>

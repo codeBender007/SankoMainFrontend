@@ -121,6 +121,11 @@ export const BreakdownProvider = ({ children }) => {
     );
   };
 
+  const deleteBreakdown = (breakdownId) => {
+    setBreakdowns((prev) => prev.filter((b) => b.breakdownId !== breakdownId));
+    setRcaReports((prev) => prev.filter((r) => r.breakdownId !== breakdownId));
+  };
+
   // Save RCA as Draft or Submit for Admin Review
   const saveRcaReport = (reportData, mode = 'Draft') => {
     const isSubmit = mode === 'Submit';
@@ -246,6 +251,7 @@ export const BreakdownProvider = ({ children }) => {
         rcaEligibleBreakdowns,
         addBreakdown,
         updateBreakdown,
+        deleteBreakdown,
         saveRcaReport,
         approveAndCloseRca,
         getRcaByBreakdownId,

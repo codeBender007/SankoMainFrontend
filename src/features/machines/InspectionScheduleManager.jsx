@@ -23,9 +23,9 @@ import {
 import {
   FREQUENCY_BADGE_VARIANTS,
   INSPECTION_FREQUENCIES,
-  WEEKDAY_OPTIONS,
   formatScheduleRuleLabel,
   isSameTechnician,
+  parseIsoDateLocal,
 } from './inspectionScheduleService';
 
 const inputCls =
@@ -185,6 +185,7 @@ const InspectionScheduleManager = ({
       if (!eng.key) continue;
       map.set(eng.key, eng);
     }
+
     if (isLoggedInEngineer && loggedInEngineerKey) {
       if (!map.has(loggedInEngineerKey)) {
         map.set(loggedInEngineerKey, {
@@ -400,12 +401,13 @@ const InspectionScheduleManager = ({
 
     const resolvedEngineer = isLoggedInEngineer
       ? {
-          id: loggedInEngineerId,
-          employeeCode: loggedInEngineerCode,
-          name: loggedInEngineerName,
-        }
+        id: loggedInEngineerId,
+        employeeCode: loggedInEngineerCode,
+        name: loggedInEngineerName,
+      }
       : engineerOptions.find((eng) => eng.key === resolvedFormEngineerKey) || null;
 
+    const startDateObj = parseIsoDateLocal(formData.startDate);
     const payload = {
       machineId: selectedMachine.id,
       machineName: selectedMachine.name,
@@ -416,9 +418,18 @@ const InspectionScheduleManager = ({
       engineerCode: resolvedEngineer?.employeeCode || '',
       engineerName: resolvedEngineer?.name || '',
       frequency: formData.frequency,
-      weeklyDay: formData.frequency === 'Weekly' ? Number(formData.weeklyDay) : null,
+      weeklyDay:
+        formData.frequency === 'Weekly'
+          ? startDateObj
+            ? startDateObj.getDay()
+            : null
+          : null,
       monthlyDate:
-        formData.frequency === 'Monthly' ? Number(formData.monthlyDate) : null,
+        formData.frequency === 'Monthly'
+          ? startDateObj
+            ? startDateObj.getDate()
+            : null
+          : null,
       startDate: formData.startDate,
       endDate: formData.endDate || '',
       isActive: Boolean(formData.isActive),
@@ -622,11 +633,10 @@ const InspectionScheduleManager = ({
                           <button
                             type="button"
                             onClick={() => handleToggleActive(sch)}
-                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
-                              sch.isActive
-                                ? 'bg-[#f3f6fb] hover:bg-[#feeceb] text-[#475569] hover:text-[#b91c1c]'
-                                : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
-                            }`}
+                            className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${sch.isActive
+                              ? 'bg-[#f3f6fb] hover:bg-[#feeceb] text-[#475569] hover:text-[#b91c1c]'
+                              : 'bg-[#e8f8ef] hover:bg-[#16a34a] text-[#15803d] hover:text-white'
+                              }`}
                           >
                             <Power className="w-3.5 h-3.5" />
                             <span>{sch.isActive ? 'Pause' : 'Resume'}</span>
@@ -845,82 +855,25 @@ const InspectionScheduleManager = ({
               </select>
             </div>
 
-            {formData.frequency === 'Weekly' && (
-              <div>
-                <label className="block font-bold text-[#334155] mb-1.5">
-                  Weekly Day *
-                </label>
-                <select
-                  value={formData.weeklyDay}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      weeklyDay: Number(e.target.value),
-                    }))
-                  }
-                  className={inputCls}
-                >
-                  {WEEKDAY_OPTIONS.map((d) => (
-                    <option key={d.value} value={d.value}>
-                      {d.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-
-            {formData.frequency === 'Monthly' && (
-              <div>
-                <label className="block font-bold text-[#334155] mb-1.5">
-                  Monthly Due Date (1–31) *
-                </label>
-                <input
-                  type="number"
-                  min={1}
-                  max={31}
-                  required
-                  value={formData.monthlyDate}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      monthlyDate: Math.min(
-                        31,
-                        Math.max(1, Number(e.target.value) || 1)
-                      ),
-                    }))
-                  }
-                  className={inputCls}
-                />
-              </div>
-            )}
-
-            {formData.frequency === 'Daily' && (
-              <div>
-                <label className="block font-bold text-[#334155] mb-1.5">
-                  Schedule Status
-                </label>
-                <select
-                  value={formData.isActive ? 'Active' : 'Inactive'}
-                  onChange={(e) =>
-                    setFormData((prev) => ({
-                      ...prev,
-                      isActive: e.target.value === 'Active',
-                    }))
-                  }
-                  className={inputCls}
-                >
-                  <option value="Active">Active</option>
-                  <option value="Inactive">Inactive</option>
-                </select>
-              </div>
-            )}
+            <div>
+              <label className="block font-bold text-[#334155] mb-1.5">
+                Schedule Status
+              </label>
+              <select
+                value={formData.isActive ? 'Active' : 'Inactive'}
+                onChange={(e) =>
+                  setFormData((prev) => ({
+                    ...prev,
+                    isActive: e.target.value === 'Active',
+                  }))
+                }
+                className={inputCls}
+              >
+                <option value="Active">Active</option>
+                <option value="Inactive">Inactive</option>
+              </select>
+            </div>
           </div>
-
-          {formData.frequency === 'Monthly' && (
-            <p className="text-[11px] font-medium text-[#64748b] -mt-2">
-              Note: If a month has fewer days (e.g., Feb 28/29 or Apr 30), the due date automatically adjusts to the last day of that month.
-            </p>
-          )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -954,27 +907,6 @@ const InspectionScheduleManager = ({
               />
             </div>
           </div>
-
-          {formData.frequency !== 'Daily' && (
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">
-                Schedule Status
-              </label>
-              <select
-                value={formData.isActive ? 'Active' : 'Inactive'}
-                onChange={(e) =>
-                  setFormData((prev) => ({
-                    ...prev,
-                    isActive: e.target.value === 'Active',
-                  }))
-                }
-                className={inputCls}
-              >
-                <option value="Active">Active</option>
-                <option value="Inactive">Inactive</option>
-              </select>
-            </div>
-          )}
 
           <div className="pt-3 flex items-center justify-end gap-2.5 border-t border-[#f1f5f9]">
             <button

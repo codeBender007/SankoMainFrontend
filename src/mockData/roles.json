@@ -1,0 +1,363 @@
+{
+  "permissionCatalog": {
+    "totalPermissions": 38,
+    "modules": [
+      {
+        "id": "dashboard",
+        "name": "Dashboard",
+        "permissions": [
+          {
+            "key": "dashboard.view",
+            "label": "View Dashboard Overview",
+            "displayOrder": 1
+          }
+        ]
+      },
+      {
+        "id": "machine-management",
+        "name": "Machine Management",
+        "permissions": [
+          {
+            "key": "machines.view_status",
+            "label": "View Machine Status",
+            "displayOrder": 1
+          },
+          {
+            "key": "machines.add",
+            "label": "Add Machine",
+            "displayOrder": 2
+          },
+          {
+            "key": "machines.edit",
+            "label": "Edit Machine",
+            "displayOrder": 3
+          },
+          {
+            "key": "inspections.view",
+            "label": "View Machine Inspections",
+            "displayOrder": 4
+          },
+          {
+            "key": "inspections.manage_schedule",
+            "label": "Manage Inspection Schedule",
+            "displayOrder": 5
+          },
+          {
+            "key": "inspections.fill_submit",
+            "label": "Fill & Submit Inspection",
+            "displayOrder": 6
+          },
+          {
+            "key": "inspections.engineer_review",
+            "label": "Engineer Review Inspection",
+            "displayOrder": 7
+          },
+          {
+            "key": "inspections.admin_approve",
+            "label": "Admin Approve Inspection",
+            "displayOrder": 8
+          },
+          {
+            "key": "breakdowns.view",
+            "label": "View Breakdowns",
+            "displayOrder": 9
+          },
+          {
+            "key": "breakdowns.report",
+            "label": "Report Breakdown",
+            "displayOrder": 10
+          },
+          {
+            "key": "breakdowns.assign_engineer",
+            "label": "Assign Breakdown Engineer",
+            "displayOrder": 11
+          },
+          {
+            "key": "breakdowns.submit_rca",
+            "label": "Submit RCA Report",
+            "displayOrder": 12
+          },
+          {
+            "key": "breakdowns.close",
+            "label": "Close Breakdown / RCA",
+            "displayOrder": 13
+          }
+        ]
+      },
+      {
+        "id": "production",
+        "name": "Production",
+        "permissions": [
+          {
+            "key": "production.view_plan",
+            "label": "View Production Plan",
+            "displayOrder": 1
+          },
+          {
+            "key": "production.create_plan",
+            "label": "Create Production Plan",
+            "displayOrder": 2
+          },
+          {
+            "key": "production.edit_plan",
+            "label": "Edit Production Plan",
+            "displayOrder": 3
+          },
+          {
+            "key": "production.view_monitoring",
+            "label": "View Production Monitoring",
+            "displayOrder": 4
+          },
+          {
+            "key": "production.update_data",
+            "label": "Update Production Data",
+            "displayOrder": 5
+          }
+        ]
+      },
+      {
+        "id": "preventive-maintenance",
+        "name": "Preventive Maintenance",
+        "permissions": [
+          {
+            "key": "pm.view_calendar",
+            "label": "View PM Calendar",
+            "displayOrder": 1
+          },
+          {
+            "key": "pm.schedule",
+            "label": "Schedule Preventive Maintenance",
+            "displayOrder": 2
+          },
+          {
+            "key": "pm.edit_schedule",
+            "label": "Edit PM Schedule",
+            "displayOrder": 3
+          },
+          {
+            "key": "pm.fill_checklist",
+            "label": "Fill PM Checklist",
+            "displayOrder": 4
+          },
+          {
+            "key": "pm.submit_checklist",
+            "label": "Submit PM Checklist",
+            "displayOrder": 5
+          },
+          {
+            "key": "pm.review_checklist",
+            "label": "Review PM Checklist",
+            "displayOrder": 6
+          },
+          {
+            "key": "pm.approve_checklist",
+            "label": "Approve PM Checklist",
+            "displayOrder": 7
+          },
+          {
+            "key": "pm.reject_checklist",
+            "label": "Reject PM Checklist",
+            "displayOrder": 8
+          },
+          {
+            "key": "pm.view_history",
+            "label": "View Maintenance History",
+            "displayOrder": 9
+          }
+        ]
+      },
+      {
+        "id": "inventory-management",
+        "name": "Inventory Management",
+        "permissions": [
+          {
+            "key": "inventory.view_spare_parts",
+            "label": "View Spare Parts Inventory",
+            "displayOrder": 1
+          },
+          {
+            "key": "inventory.add_spare_parts",
+            "label": "Add Spare Parts",
+            "displayOrder": 2
+          },
+          {
+            "key": "inventory.edit_spare_parts",
+            "label": "Edit Spare Parts",
+            "displayOrder": 3
+          },
+          {
+            "key": "inventory.update_stock",
+            "label": "Update Spare Parts Stock",
+            "displayOrder": 4
+          },
+          {
+            "key": "inventory.view_tools",
+            "label": "View Tool Management",
+            "displayOrder": 5
+          },
+          {
+            "key": "inventory.add_tool",
+            "label": "Add Tool",
+            "displayOrder": 6
+          },
+          {
+            "key": "inventory.edit_tool",
+            "label": "Edit Tool",
+            "displayOrder": 7
+          },
+          {
+            "key": "inventory.issue_return_tool",
+            "label": "Issue / Return Tool",
+            "displayOrder": 8
+          }
+        ]
+      },
+      {
+        "id": "administration",
+        "name": "Administration",
+        "permissions": [
+          {
+            "key": "admin.manage_users",
+            "label": "Manage Users",
+            "displayOrder": 1
+          },
+          {
+            "key": "admin.manage_roles",
+            "label": "Manage Roles & Permissions",
+            "displayOrder": 2
+          }
+        ]
+      }
+    ]
+  },
+  "roles": [
+    {
+      "roleId": 1,
+      "roleName": "Admin",
+      "description": "Full system administrator with complete access across plant operations, maintenance, inventory, and user administration.",
+      "isDefault": true,
+      "isProtected": true,
+      "permissions": [
+        "dashboard.view",
+        "machines.view_status",
+        "machines.add",
+        "machines.edit",
+        "inspections.view",
+        "inspections.manage_schedule",
+        "inspections.fill_submit",
+        "inspections.engineer_review",
+        "inspections.admin_approve",
+        "breakdowns.view",
+        "breakdowns.report",
+        "breakdowns.assign_engineer",
+        "breakdowns.submit_rca",
+        "breakdowns.close",
+        "production.view_plan",
+        "production.create_plan",
+        "production.edit_plan",
+        "production.view_monitoring",
+        "production.update_data",
+        "pm.view_calendar",
+        "pm.schedule",
+        "pm.edit_schedule",
+        "pm.fill_checklist",
+        "pm.submit_checklist",
+        "pm.review_checklist",
+        "pm.approve_checklist",
+        "pm.reject_checklist",
+        "pm.view_history",
+        "inventory.view_spare_parts",
+        "inventory.add_spare_parts",
+        "inventory.edit_spare_parts",
+        "inventory.update_stock",
+        "inventory.view_tools",
+        "inventory.add_tool",
+        "inventory.edit_tool",
+        "inventory.issue_return_tool",
+        "admin.manage_users",
+        "admin.manage_roles"
+      ]
+    },
+    {
+      "roleId": 2,
+      "roleName": "Engineer",
+      "description": "Maintenance engineer responsible for machine health, breakdown RCA, PM scheduling, checklist review, and spare parts management.",
+      "isDefault": true,
+      "isProtected": false,
+      "permissions": [
+        "dashboard.view",
+        "machines.view_status",
+        "machines.add",
+        "machines.edit",
+        "inspections.view",
+        "inspections.manage_schedule",
+        "inspections.engineer_review",
+        "breakdowns.view",
+        "breakdowns.report",
+        "breakdowns.assign_engineer",
+        "breakdowns.submit_rca",
+        "breakdowns.close",
+        "production.view_plan",
+        "production.view_monitoring",
+        "pm.view_calendar",
+        "pm.schedule",
+        "pm.edit_schedule",
+        "pm.review_checklist",
+        "pm.approve_checklist",
+        "pm.reject_checklist",
+        "pm.view_history",
+        "inventory.view_spare_parts",
+        "inventory.add_spare_parts",
+        "inventory.edit_spare_parts",
+        "inventory.update_stock",
+        "inventory.view_tools",
+        "inventory.add_tool",
+        "inventory.edit_tool",
+        "inventory.issue_return_tool"
+      ]
+    },
+    {
+      "roleId": 3,
+      "roleName": "Technician",
+      "description": "Shop-floor maintenance technician executing daily inspections, PM checksheets, breakdown repairs, and tool checkouts.",
+      "isDefault": true,
+      "isProtected": false,
+      "permissions": [
+        "dashboard.view",
+        "machines.view_status",
+        "inspections.view",
+        "inspections.fill_submit",
+        "breakdowns.view",
+        "breakdowns.report",
+        "pm.view_calendar",
+        "pm.fill_checklist",
+        "pm.submit_checklist",
+        "pm.view_history",
+        "inventory.view_spare_parts",
+        "inventory.update_stock",
+        "inventory.view_tools",
+        "inventory.issue_return_tool"
+      ]
+    },
+    {
+      "roleId": 4,
+      "roleName": "Production Engineer",
+      "description": "Production planning and line monitoring engineer with read access to machine status and breakdown reporting.",
+      "isDefault": true,
+      "isProtected": false,
+      "permissions": [
+        "dashboard.view",
+        "machines.view_status",
+        "breakdowns.view",
+        "breakdowns.report",
+        "production.view_plan",
+        "production.create_plan",
+        "production.edit_plan",
+        "production.view_monitoring",
+        "production.update_data",
+        "pm.view_calendar",
+        "pm.view_history"
+      ]
+    }
+  ]
+}

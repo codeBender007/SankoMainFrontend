@@ -76,10 +76,10 @@ const AssetMachineRegister = () => {
 
     const formattedInstall = form.installationDate
       ? new Date(form.installationDate).toLocaleDateString('en-GB', {
-          day: '2-digit',
-          month: 'short',
-          year: 'numeric',
-        })
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+      })
       : '—';
 
     registerMachine(

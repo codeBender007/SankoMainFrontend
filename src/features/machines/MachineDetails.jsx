@@ -10,9 +10,6 @@ import {
   ArrowLeft,
   CheckCircle2,
   Gauge,
-  Thermometer,
-  Zap,
-  Layers,
 } from 'lucide-react';
 import {
   EQUIPMENT_TYPES,
@@ -142,29 +139,6 @@ const MachineDetails = () => {
       ]
     : [...registerFields, ...(auxiliarySpecs[equipmentType] || [])];
 
-  const telemetryRows = isInjection
-    ? [
-        [Thermometer, 'Barrel Heater Zones (1-4)', 'Normal (220°C)', true],
-        [Zap, 'Servo Clamping Pressure', '145 Bar • Stable'],
-        [Layers, 'Active Mold Tooling ID', 'MLD-SG-204 (4-Cavity)'],
-      ]
-    : [
-        [
-          Thermometer,
-          equipmentType === 'Hot Air Dryer' ? 'Process Air Temperature' : 'Vacuum Level',
-          equipmentType === 'Hot Air Dryer' ? 'Normal (80°C)' : 'Normal (-0.45 bar)',
-          true,
-        ],
-        [Zap, 'Current Load', machine.load || '—'],
-        [Layers, 'Assigned Production Line', machine.line],
-      ];
-
-  const rawCycles = parseInt(String(machine.cycleCounter || '').replace(/,/g, ''), 10) || 0;
-  const rawHours = parseInt(String(machine.runningHours || '').replace(/,/g, ''), 10) || 0;
-  const pmProgress = isInjection
-    ? Math.min(100, Math.round((rawCycles / 150000) * 100))
-    : Math.min(100, Math.round((rawHours / 4000) * 100));
-
   const handleMachineChange = (id) => {
     setSearchParams({ id });
   };
@@ -292,92 +266,39 @@ const MachineDetails = () => {
         </div>
       </section>
 
-      {/* Machine Specifications & Machine Status Overview */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
-        {/* Machine Specifications Card (7 cols) */}
-        <section className="xl:col-span-7 bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6">
-          <div className="flex items-center justify-between border-b border-[#f1f5f9] pb-4 mb-5">
-            <div>
-              <h3 className="text-lg font-extrabold text-[#0f172a]">
-                Machine Information &amp; Specifications
-              </h3>
-              <p className="text-xs font-medium text-[#64748b] mt-0.5">
-                Technical parameters and factory line configuration
+      {/* Machine Information & Specifications */}
+      <section className="bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6">
+        <div className="flex items-center justify-between border-b border-[#f1f5f9] pb-4 mb-5">
+          <div>
+            <h3 className="text-lg font-extrabold text-[#0f172a]">
+              Machine Information &amp; Specifications
+            </h3>
+            <p className="text-xs font-medium text-[#64748b] mt-0.5">
+              Technical parameters and factory line configuration
+            </p>
+          </div>
+          <Cpu className="w-5 h-5 text-[#0b57d0]" />
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-4">
+          {specFields.map(([label, value]) => (
+            <div key={label} className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
+              <p className="text-xs font-medium text-[#64748b]">{label}</p>
+              <p
+                className={`text-sm font-extrabold mt-1 ${
+                  label === 'Machine ID' ? 'text-[#0b57d0]' : 'text-[#0f172a]'
+                }`}
+              >
+                {value || '—'}
               </p>
             </div>
-            <Cpu className="w-5 h-5 text-[#0b57d0]" />
+          ))}
+          <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
+            <p className="text-xs font-medium text-[#64748b]">Current Operational Status</p>
+            <StatusBadge status={machine.status} className="px-2.5 py-0.5 text-xs mt-1" />
           </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
-            {specFields.map(([label, value]) => (
-              <div key={label} className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
-                <p className="text-xs font-medium text-[#64748b]">{label}</p>
-                <p
-                  className={`text-sm font-extrabold mt-1 ${
-                    label === 'Machine ID' ? 'text-[#0b57d0]' : 'text-[#0f172a]'
-                  }`}
-                >
-                  {value || '—'}
-                </p>
-              </div>
-            ))}
-            <div className="p-4 rounded-xl bg-[#f8fafc] border border-[#edf1f7]">
-              <p className="text-xs font-medium text-[#64748b]">Current Operational Status</p>
-              <StatusBadge status={machine.status} className="px-2.5 py-0.5 text-xs mt-1" />
-            </div>
-          </div>
-        </section>
-
-        {/* Machine Status Overview / Health Diagnostics (5 cols) */}
-        <section className="xl:col-span-5 bg-white rounded-2xl border border-[#edf1f7] shadow-[0_2px_12px_rgba(15,23,42,0.03)] p-6 flex flex-col justify-between">
-          <div>
-            <div className="flex items-center justify-between border-b border-[#f1f5f9] pb-4 mb-5">
-              <div>
-                <h3 className="text-lg font-extrabold text-[#0f172a]">Machine Status Overview</h3>
-                <p className="text-xs font-medium text-[#64748b] mt-0.5">
-                  {isInjection
-                    ? 'Subsystem health & stroke cycle utilization'
-                    : 'Subsystem health & operating hours utilization'}
-                </p>
-              </div>
-              <span className="px-2.5 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-xs font-bold">
-                Live Telemetry
-              </span>
-            </div>
-
-            <div className="space-y-3.5">
-              {telemetryRows.map(([Icon, label, value, badge]) => (
-                <div key={label} className="p-3.5 rounded-xl bg-[#f4f7fb] flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5">
-                    <Icon className="w-4 h-4 text-[#0b57d0]" />
-                    <span className="text-xs font-semibold text-[#334155]">{label}</span>
-                  </div>
-                  <span
-                    className={
-                      badge
-                        ? 'text-xs font-bold text-[#15803d] bg-[#e8f8ef] px-2.5 py-0.5 rounded-full'
-                        : 'text-xs font-bold text-[#0f172a]'
-                    }
-                  >
-                    {value}
-                  </span>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* PM Cycle Progress Bar */}
-          <div className="mt-5 pt-4 border-t border-[#f1f5f9]">
-            <div className="flex items-center justify-between text-xs font-bold mb-1.5">
-              <span className="text-[#475569]">{isInjection ? 'PM Stroke Counter Progress' : 'PM Running Hours Progress'}</span>
-              <span className="text-[#0b57d0]">{isInjection ? `${machine.cycleCounter} / 150,000` : `${machine.runningHours} / 4,000 hrs`}</span>
-            </div>
-            <div className="w-full h-2 bg-[#e2e8f0] rounded-full overflow-hidden">
-              <div className="h-full bg-[#0b57d0] rounded-full" style={{ width: `${pmProgress}%` }} />
-            </div>
-          </div>
-        </section>
-      </div>
+        </div>
+      </section>
 
       {/* Maintenance History & Recent Breakdown History */}
       <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">

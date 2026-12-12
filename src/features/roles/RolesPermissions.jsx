@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Shield,
   Users,
@@ -12,6 +12,10 @@ import {
   RefreshCw,
   AlertCircle,
   Loader2,
+  ChevronDown,
+  ChevronRight,
+  Layers,
+  FileText,
 } from 'lucide-react';
 import {
   getRoles,
@@ -21,6 +25,7 @@ import {
   updateRole,
   deleteRole,
 } from './roleService';
+import { buildPermissionTree } from './roleHierarchyHelper';
 import { useNotifications } from '../../context/NotificationContext';
 import { useAuth } from '../../context/AuthContext';
 import Modal from '../../components/common/Modal';
@@ -85,6 +90,21 @@ const RolesPermissions = () => {
   const [totalPermissions, setTotalPermissions] = useState(0);
   const [isLoading, setIsLoading] = useState(() => canManageRoles);
   const [pageError, setPageError] = useState('');
+  const [collapsedModuleIds, setCollapsedModuleIds] = useState({});
+  const [collapsedPageKeys, setCollapsedPageKeys] = useState({});
+
+  const permissionTree = useMemo(
+    () => buildPermissionTree(permissionModules),
+    [permissionModules]
+  );
+
+  const toggleModuleCollapse = (moduleId) => {
+    setCollapsedModuleIds((prev) => ({ ...prev, [moduleId]: !prev[moduleId] }));
+  };
+
+  const togglePageCollapse = (pageKey) => {
+    setCollapsedPageKeys((prev) => ({ ...prev, [pageKey]: !prev[pageKey] }));
+  };
 
   // View Permissions Modal State
   const [viewingRole, setViewingRole] = useState(null);
@@ -384,14 +404,14 @@ const RolesPermissions = () => {
     const trimmedDescription = roleForm.description.trim();
     const payload = isNameLocked
       ? {
-          description: trimmedDescription,
-          permissions: roleForm.permissions,
-        }
+        description: trimmedDescription,
+        permissions: roleForm.permissions,
+      }
       : {
-          roleName: trimmedName,
-          description: trimmedDescription,
-          permissions: roleForm.permissions,
-        };
+        roleName: trimmedName,
+        description: trimmedDescription,
+        permissions: roleForm.permissions,
+      };
 
     setIsSaving(true);
     setFormError('');
@@ -459,7 +479,7 @@ const RolesPermissions = () => {
     readOnly = false,
     lockedKeys = [],
   }) => {
-    if (permissionModules.length === 0) {
+    if (permissionTree.length === 0) {
       return (
         <div className="p-6 rounded-xl border border-[#edf1f7] bg-[#f8fafc] text-center text-xs text-[#64748b]">
           No permissions available in the catalog.
@@ -469,77 +489,170 @@ const RolesPermissions = () => {
 
     return (
       <div className="space-y-4">
-        {permissionModules.map((mod) => {
+        {permissionTree.map((mod) => {
           const modKeys = mod.permissions.map((p) => p.key);
           const enabledInMod = modKeys.filter((k) =>
             selectedPermissions.includes(k)
           ).length;
-          const toggleableKeys = modKeys.filter((k) => !lockedKeys.includes(k));
-          const allToggleableEnabled =
-            toggleableKeys.length > 0 &&
-            toggleableKeys.every((k) => selectedPermissions.includes(k));
+          const toggleableModKeys = modKeys.filter(
+            (k) => !lockedKeys.includes(k)
+          );
+          const allModToggleableEnabled =
+            toggleableModKeys.length > 0 &&
+            toggleableModKeys.every((k) => selectedPermissions.includes(k));
+          const isModExpanded = !collapsedModuleIds[mod.id];
 
           return (
             <div
               key={mod.id}
-              className="rounded-xl border border-[#edf1f7] bg-[#f8fafc] overflow-hidden"
+              className="rounded-xl border border-[#dbe4f0] bg-[#f8fafc] overflow-hidden"
             >
-              <div className="px-4 py-2.5 bg-white border-b border-[#edf1f7] flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
-                  <span className="text-xs font-extrabold text-[#0f172a]">
+              {/* Module Header */}
+              <div className="px-4 py-3 bg-[#eef4ff]/65 border-b border-[#dbe4f0] flex items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => toggleModuleCollapse(mod.id)}
+                  className="flex items-center gap-2 text-left cursor-pointer"
+                >
+                  {isModExpanded ? (
+                    <ChevronDown className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                  ) : (
+                    <ChevronRight className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                  )}
+                  <Layers className="w-4 h-4 text-[#0b57d0] shrink-0" />
+                  <span className="text-xs sm:text-[13px] font-extrabold text-[#0f172a]">
                     {mod.name}
                   </span>
-                  <span className="px-2 py-0.5 rounded-full bg-[#eef4ff] text-[#0b57d0] text-[10.5px] font-bold">
+                  <span className="px-2 py-0.5 rounded-full bg-white border border-[#dbe4f0] text-[#0b57d0] text-[10.5px] font-bold">
                     {enabledInMod} / {modKeys.length}
                   </span>
-                </div>
+                </button>
 
-                {!readOnly && toggleableKeys.length > 0 && (
+                {!readOnly && toggleableModKeys.length > 0 && (
                   <button
                     type="button"
                     disabled={isSaving || isLoadingEditRole}
                     onClick={() => handleToggleModuleAll(mod.permissions)}
-                    className="text-[11px] font-bold text-[#0b57d0] hover:text-[#0947ab] disabled:opacity-50 cursor-pointer disabled:cursor-default"
+                    className="text-[11px] font-bold text-[#0b57d0] hover:text-[#0947ab] disabled:opacity-50 cursor-pointer disabled:cursor-default shrink-0"
                   >
-                    {allToggleableEnabled ? 'Unselect All' : 'Select All'}
+                    {allModToggleableEnabled ? 'Unselect All' : 'Select All'}
                   </button>
                 )}
               </div>
 
-              <div className="p-3.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-                {mod.permissions.map((perm) => {
-                  const isChecked = selectedPermissions.includes(perm.key);
-                  const isKeyLocked = lockedKeys.includes(perm.key);
-                  const isDisabled =
-                    readOnly || isKeyLocked || isSaving || isLoadingEditRole;
+              {/* Indented Pages inside Module */}
+              {isModExpanded && (
+                <div className="p-3.5 pl-5 sm:pl-6 space-y-3">
+                  {mod.pages.map((page) => {
+                    const pageKeys = page.permissions.map((p) => p.key);
+                    const enabledInPage = pageKeys.filter((k) =>
+                      selectedPermissions.includes(k)
+                    ).length;
+                    const toggleablePageKeys = pageKeys.filter(
+                      (k) => !lockedKeys.includes(k)
+                    );
+                    const allPageToggleableEnabled =
+                      toggleablePageKeys.length > 0 &&
+                      toggleablePageKeys.every((k) =>
+                        selectedPermissions.includes(k)
+                      );
+                    const isPageExpanded = !collapsedPageKeys[page.pageKey];
 
-                  return (
-                    <label
-                      key={perm.key}
-                      className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
-                        isChecked
-                          ? 'bg-white border-[#0b57d0]/30 text-[#0f172a]'
-                          : 'bg-white/60 border-[#edf1f7] text-[#64748b]'
-                      } ${isDisabled ? 'cursor-default' : 'cursor-pointer hover:border-[#0b57d0]/50'}`}
-                    >
-                      <input
-                        type="checkbox"
-                        checked={isChecked}
-                        disabled={isDisabled}
-                        onChange={() => handleTogglePermission(perm.key)}
-                        className="w-4 h-4 rounded border-[#cbd5e1] text-[#0b57d0] focus:ring-[#0b57d0]/20 disabled:opacity-75 cursor-pointer disabled:cursor-default"
-                      />
-                      <span className="leading-tight flex-1">{perm.label}</span>
-                      {isKeyLocked && (
-                        <Lock
-                          className="w-3 h-3 text-[#0b57d0] shrink-0"
-                          title="Essential Admin permission"
-                        />
-                      )}
-                    </label>
-                  );
-                })}
-              </div>
+                    return (
+                      <div
+                        key={page.pageKey}
+                        className="rounded-xl border border-[#e2e8f0] bg-white overflow-hidden"
+                      >
+                        {/* Page Sub-Header */}
+                        <div className="px-3.5 py-2.5 bg-[#f8fafc] border-b border-[#edf1f7] flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            onClick={() => togglePageCollapse(page.pageKey)}
+                            className="flex items-center gap-2 text-left cursor-pointer"
+                          >
+                            {isPageExpanded ? (
+                              <ChevronDown className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+                            ) : (
+                              <ChevronRight className="w-3.5 h-3.5 text-[#64748b] shrink-0" />
+                            )}
+                            <FileText className="w-3.5 h-3.5 text-[#475569] shrink-0" />
+                            <span className="text-xs font-extrabold text-[#1e293b]">
+                              {page.pageName}
+                            </span>
+                            <span className="text-[11px] font-semibold text-[#64748b]">
+                              ({pageKeys.length} permission
+                              {pageKeys.length === 1 ? '' : 's'} • {enabledInPage}{' '}
+                              selected)
+                            </span>
+                          </button>
+
+                          {!readOnly && toggleablePageKeys.length > 0 && (
+                            <button
+                              type="button"
+                              disabled={isSaving || isLoadingEditRole}
+                              onClick={() =>
+                                handleToggleModuleAll(page.permissions)
+                              }
+                              className="text-[11px] font-bold text-[#0b57d0] hover:text-[#0947ab] disabled:opacity-50 cursor-pointer disabled:cursor-default shrink-0"
+                            >
+                              {allPageToggleableEnabled
+                                ? 'Unselect Page'
+                                : 'Select All Page'}
+                            </button>
+                          )}
+                        </div>
+
+                        {/* Individual Permission Checkboxes inside Page */}
+                        {isPageExpanded && (
+                          <div className="p-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+                            {page.permissions.map((perm) => {
+                              const isChecked = selectedPermissions.includes(
+                                perm.key
+                              );
+                              const isKeyLocked = lockedKeys.includes(perm.key);
+                              const isDisabled =
+                                readOnly ||
+                                isKeyLocked ||
+                                isSaving ||
+                                isLoadingEditRole;
+
+                              return (
+                                <label
+                                  key={perm.key}
+                                  className={`flex items-center gap-2.5 px-3 py-2 rounded-xl border text-xs font-semibold transition-colors ${
+                                    isChecked
+                                      ? 'bg-[#eef4ff]/50 border-[#0b57d0]/30 text-[#0f172a]'
+                                      : 'bg-white border-[#edf1f7] text-[#64748b]'
+                                  } ${isDisabled ? 'cursor-default' : 'cursor-pointer hover:border-[#0b57d0]/50'}`}
+                                >
+                                  <input
+                                    type="checkbox"
+                                    checked={isChecked}
+                                    disabled={isDisabled}
+                                    onChange={() =>
+                                      handleTogglePermission(perm.key)
+                                    }
+                                    className="w-4 h-4 rounded border-[#cbd5e1] text-[#0b57d0] focus:ring-[#0b57d0]/20 disabled:opacity-75 cursor-pointer disabled:cursor-default"
+                                  />
+                                  <span className="leading-tight flex-1">
+                                    {perm.label}
+                                  </span>
+                                  {isKeyLocked && (
+                                    <Lock
+                                      className="w-3 h-3 text-[#0b57d0] shrink-0"
+                                      title="Essential Admin permission"
+                                    />
+                                  )}
+                                </label>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
             </div>
           );
         })}
@@ -660,7 +773,7 @@ const RolesPermissions = () => {
                         <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#eef4ff] text-[#0b57d0] text-[10.5px] font-bold">
                           <Lock className="w-3 h-3" />
                           {totalPerms > 0 &&
-                          role.permissions.length === totalPerms
+                            role.permissions.length === totalPerms
                             ? 'Full Access'
                             : 'Protected'}
                         </span>
@@ -790,9 +903,8 @@ const RolesPermissions = () => {
           viewingRole && (
             <div className="flex items-center gap-3 flex-wrap">
               <span
-                className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${
-                  roleAccentStyle(viewingRole.name).badge
-                }`}
+                className={`px-2.5 py-1 rounded-lg text-xs font-extrabold ${roleAccentStyle(viewingRole.name).badge
+                  }`}
               >
                 {viewingRole.name}
               </span>

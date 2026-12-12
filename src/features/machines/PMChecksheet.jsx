@@ -11,7 +11,6 @@ import {
   XCircle,
   AlertTriangle,
   ShieldCheck,
-  Eye,
 } from 'lucide-react';
 import loginLogo from '../../assets/images/login-logo.png';
 import { useMaintenance } from '../../context/MaintenanceContext';
@@ -1685,20 +1684,6 @@ const PMChecksheet = () => {
               </div>
 
               <div className="flex flex-wrap items-center justify-end gap-2.5">
-                <button
-                  type="button"
-                  onClick={() =>
-                    navigate(
-                      `/pm/failure-review/report?pmId=${encodeURIComponent(
-                        pmRecord.pmId
-                      )}`
-                    )
-                  }
-                  className="h-10 px-4 rounded-xl border border-[#d6deeb] bg-white hover:bg-[#f8fafc] text-[#334155] text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Eye className="w-3.5 h-3.5" />
-                  <span>Open Full Failure Report</span>
-                </button>
                 <button
                   type="button"
                   onClick={() => setIsAdminCloseConfirmOpen(true)}

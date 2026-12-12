@@ -28,15 +28,19 @@ const NotificationSync = () => {
 
     if (role === 'Admin') {
       pmTasks
-        .filter((t) => t.status === 'Failed / Pending Admin Review')
+        .filter(
+          (t) =>
+            t.status === 'Pending Admin Approval' ||
+            t.status === 'Failed / Pending Admin Review'
+        )
         .slice(0, 5)
         .forEach((t) => {
           notify({
-            title: 'PM Failure Submitted',
-            message: `${t.pmId} (${t.machineId}) failed PM checksheet and awaits Admin review.`,
-            type: 'error',
+            title: 'PM Awaiting Admin Approval',
+            message: `${t.pmId} (${t.machineId}) is ready for Admin final approval.`,
+            type: 'warning',
             roles: ['Admin'],
-            route: '/pm/failure-review',
+            route: `/machines/pm-checksheet?pmId=${encodeURIComponent(t.pmId)}`,
             eventKey: `sync:admin:pm-fail:${t.pmId}`,
             showToast: false,
           });

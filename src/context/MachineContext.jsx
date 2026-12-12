@@ -19,6 +19,11 @@ export const MachineProvider = ({ children }) => {
   const canViewMachines = hasPermission('machines.view_status');
 
   const [machines, setMachines] = useState([]);
+  const [machineFilterOptions, setMachineFilterOptions] = useState({
+    main_machines: [],
+    categories: [],
+    makes: [],
+  });
   const [isMachinesLoading, setIsMachinesLoading] = useState(false);
   const [machinesError, setMachinesError] = useState('');
 
@@ -29,9 +34,10 @@ export const MachineProvider = ({ children }) => {
     inspectionScheduleService.getAll()
   );
 
-  const refreshMachines = useCallback(async () => {
+  const refreshMachines = useCallback(async (params = {}) => {
     if (!isAuthenticated || !canViewMachines) {
       setMachines([]);
+      setMachineFilterOptions({ main_machines: [], categories: [], makes: [] });
       setMachinesError('');
       return;
     }
@@ -39,8 +45,14 @@ export const MachineProvider = ({ children }) => {
     setIsMachinesLoading(true);
     setMachinesError('');
     try {
-      const { machines: fetched } = await machineService.fetchMachines({ limit: 200 });
+      const { machines: fetched, filters } = await machineService.fetchMachines({
+        page_size: 500,
+        ...params,
+      });
       setMachines(fetched);
+      if (filters) {
+        setMachineFilterOptions(filters);
+      }
     } catch (err) {
       setMachinesError(
         err?.message || 'Unable to load machine master records from backend.'
@@ -59,9 +71,14 @@ export const MachineProvider = ({ children }) => {
 
     const loadMachines = async () => {
       try {
-        const { machines: fetched } = await machineService.fetchMachines({ limit: 200 });
+        const { machines: fetched, filters } = await machineService.fetchMachines({
+          page_size: 500,
+        });
         if (isMounted) {
           setMachines(fetched);
+          if (filters) {
+            setMachineFilterOptions(filters);
+          }
           setMachinesError('');
         }
       } catch (err) {
@@ -130,6 +147,13 @@ export const MachineProvider = ({ children }) => {
     const updated = await machineService.deactivateMachine(machineId);
     setMachines((prev) => prev.filter((m) => m.id !== machineId));
     return updated;
+  };
+
+  const bulkDeleteMachines = async (machineIds = []) => {
+    const res = await machineService.bulkDeleteMachines(machineIds);
+    const idSet = new Set(machineIds.map(String));
+    setMachines((prev) => prev.filter((m) => !idSet.has(String(m.id))));
+    return res;
   };
 
   // Admin / Engineer: create a new machine inspection schedule
@@ -370,6 +394,7 @@ export const MachineProvider = ({ children }) => {
     <MachineContext.Provider
       value={{
         machines,
+        machineFilterOptions,
         isMachinesLoading,
         machinesError,
         refreshMachines,
@@ -377,6 +402,7 @@ export const MachineProvider = ({ children }) => {
         updateMachine,
         changeMachineStatus,
         deactivateMachine,
+        bulkDeleteMachines,
         machineChecksheets,
         inspectionSchedules,
         inspectionTasks,

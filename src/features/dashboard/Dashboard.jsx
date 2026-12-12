@@ -19,6 +19,7 @@ import {
 import { useMachines } from '../../context/MachineContext';
 import { useMaintenance } from '../../context/MaintenanceContext';
 import { useInventory } from '../../context/InventoryContext';
+import { productionService } from '../production/productionService';
 import {
   SAMPLE_MACHINE_STATUS,
   SAMPLE_PM_MONTHLY_TREND,
@@ -27,7 +28,7 @@ import {
   TEMP_SAMPLE_MTBF_DATA,
   TEMP_SAMPLE_MACHINE_BREAKDOWNS,
   TEMP_SAMPLE_MONTHLY_DOWNTIME,
-  TEMP_SAMPLE_MONTHLY_PRODUCTION_PERFORMANCE,
+  buildMachineProductionPerformance,
   getTopBreakdownMachines,
   CHART_COLORS,
   AXIS_TICK_STYLE,
@@ -75,10 +76,11 @@ const ReliabilityTooltip = ({ active, payload, label, valueLabel, unitLabel = ''
 // Custom Tooltip for Grouped Production Performance (Target vs Actual)
 const ProductionPerformanceTooltip = ({ active, payload, label }) => {
   if (!active || !payload || payload.length === 0) return null;
+  const fullName = payload[0]?.payload?.fullMachineName || label;
 
   return (
     <div className="bg-white rounded-xl border border-[#e2e8f0] shadow-[0_8px_24px_rgba(15,23,42,0.10)] px-3.5 py-2.5 text-xs space-y-1.5">
-      <p className="font-bold text-[#0f172a]">{label}</p>
+      <p className="font-bold text-[#0f172a]">{fullName}</p>
       {payload.map((entry) => (
         <div
           key={entry.dataKey}
@@ -126,7 +128,9 @@ const Dashboard = () => {
     5
   );
   const monthlyDowntimeData = TEMP_SAMPLE_MONTHLY_DOWNTIME;
-  const monthlyProductionPerformance = TEMP_SAMPLE_MONTHLY_PRODUCTION_PERFORMANCE;
+  const machineProductionPerformance = buildMachineProductionPerformance(
+    productionService.getMonitoringRecords()
+  );
 
   // Machine Status Overview (uses shared MachineContext state, falls back to sample)
   const registeredMachines = machines.length > 0 ? machines : SAMPLE_MACHINE_STATUS;
@@ -523,7 +527,7 @@ const Dashboard = () => {
               Production Performance
             </h3>
             <p className="text-xs text-[#64748b] mt-0.5">
-              Monthly target vs actual production.
+              Machine-wise target vs actual production.
             </p>
           </div>
 
@@ -535,20 +539,19 @@ const Dashboard = () => {
           />
         </div>
 
-        {monthlyProductionPerformance.length > 0 ? (
+        {machineProductionPerformance.length > 0 ? (
           <div className="h-72 w-full">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart
-                data={monthlyProductionPerformance}
+                data={machineProductionPerformance}
                 barGap={4}
                 barCategoryGap="22%"
                 margin={{ top: 12, right: 16, left: -6, bottom: 4 }}
               >
                 <CartesianGrid stroke="#f1f5f9" vertical={false} />
                 <XAxis
-                  dataKey="month"
+                  dataKey="machineLabel"
                   interval={0}
-                  tickFormatter={(val) => String(val).slice(0, 3)}
                   tick={AXIS_TICK_STYLE}
                   axisLine={{ stroke: '#e2e8f0' }}
                   tickLine={false}
@@ -587,7 +590,7 @@ const Dashboard = () => {
             </ResponsiveContainer>
           </div>
         ) : (
-          <ChartEmptyState reason="No monthly production performance data is available." />
+          <ChartEmptyState reason="No machine-wise production performance data is available." />
         )}
       </section>
 

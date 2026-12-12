@@ -7,7 +7,7 @@ export const API_BASE_URL = (
 
 export { AUTH_TOKEN_KEY };
 
-// Core fetch wrapper used by GET, POST, PUT, and DELETE helpers
+// Core fetch wrapper used by GET, POST, PUT, PATCH, and DELETE helpers
 const request = async (
   endpoint,
   { method = 'GET', body, headers = {}, token } = {}
@@ -78,6 +78,8 @@ export const apiClient = {
     request(endpoint, { ...options, method: 'POST', body }),
   put: (endpoint, body, options = {}) =>
     request(endpoint, { ...options, method: 'PUT', body }),
+  patch: (endpoint, body, options = {}) =>
+    request(endpoint, { ...options, method: 'PATCH', body }),
   delete: (endpoint, options = {}) =>
     request(endpoint, { ...options, method: 'DELETE' }),
 };

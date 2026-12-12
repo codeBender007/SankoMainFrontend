@@ -58,11 +58,14 @@ export const AuthProvider = ({ children }) => {
   }, []);
 
   const applyAuthPayload = useCallback((payload) => {
-    const nextRole = payload?.role || null;
-    const nextUser = normalizeUser(payload?.user, nextRole);
-    const nextPermissions = Array.isArray(payload?.permissions)
-      ? payload.permissions
-      : [];
+    const resolved = payload?.data ?? payload;
+    const nextRole = resolved?.role || null;
+    const nextUser = normalizeUser(resolved?.user, nextRole);
+    const nextPermissions = Array.isArray(resolved?.permissions)
+      ? resolved.permissions
+      : Array.isArray(nextRole?.permissions)
+        ? nextRole.permissions
+        : [];
 
     setUser(nextUser);
     setRole(nextRole);
@@ -122,7 +125,18 @@ export const AuthProvider = ({ children }) => {
       : Boolean(rememberMeArg);
 
     const response = await authService.login(employeeCode, password, rememberMe);
-    applyAuthPayload(response);
+    const resolved = response?.data ?? response;
+
+    if (
+      resolved?.token &&
+      (!resolved?.user || !Array.isArray(resolved?.permissions))
+    ) {
+      const mePayload = await getMe();
+      applyAuthPayload(mePayload);
+      return mePayload;
+    }
+
+    applyAuthPayload(resolved);
     return response;
   };
 

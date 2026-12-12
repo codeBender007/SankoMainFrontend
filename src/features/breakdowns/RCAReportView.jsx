@@ -5,22 +5,13 @@ import {
   Download,
   CheckCircle2,
   ShieldCheck,
-  ExternalLink,
-  Paperclip,
-  ImageOff,
-  ZoomIn,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { useBreakdowns } from '../../context/BreakdownContext';
 import { useNotifications } from '../../context/NotificationContext';
-import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import { calculateDowntimeMinutes, formatDowntime } from './breakdownData';
 import { RCA_STATUS_VARIANTS } from './rcaData';
-
-const isSupportedImageUrl = (url) =>
-  typeof url === 'string' &&
-  /^(data:image\/|blob:|https?:\/\/|\/)/i.test(url.trim());
 
 const ACCENT_CLASS = {
   primary: 'bg-[#0b57d0]',
@@ -94,41 +85,6 @@ const TextBlock = ({ label, value, highlight = false }) => {
   );
 };
 
-const EvidenceChip = ({ label, name, url }) => {
-  const baseClass =
-    'inline-flex items-center gap-1.5 max-w-full px-2.5 py-1.5 rounded-lg border text-xs font-semibold';
-  const content = (
-    <>
-      <span className="text-[#64748b] shrink-0">{label}:</span>
-      <Paperclip className="w-3.5 h-3.5 shrink-0" />
-      <span className="truncate max-w-[140px] sm:max-w-[200px]">
-        {name || 'Attached'}
-      </span>
-      {url && <ExternalLink className="w-3 h-3 shrink-0 opacity-60" />}
-    </>
-  );
-
-  if (url) {
-    return (
-      <a
-        href={url}
-        target="_blank"
-        rel="noopener noreferrer"
-        title={name || label}
-        className={`${baseClass} bg-[#f8fafc] border-[#edf1f7] text-[#0b57d0] hover:bg-[#eef4ff] hover:border-[#0b57d0] transition-colors`}
-      >
-        {content}
-      </a>
-    );
-  }
-
-  return (
-    <span className={`${baseClass} bg-[#f8fafc] border-[#edf1f7] text-[#475569]`}>
-      {content}
-    </span>
-  );
-};
-
 const RCAReportView = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -146,8 +102,6 @@ const RCAReportView = () => {
 
   const [adminRemarks, setAdminRemarks] = useState(report?.adminRemarks || '');
   const [justApproved, setJustApproved] = useState(false);
-  const [isAttachmentModalOpen, setIsAttachmentModalOpen] = useState(false);
-  const [failedImageUrl, setFailedImageUrl] = useState(null);
 
   if (!report) {
     return (
@@ -183,44 +137,10 @@ const RCAReportView = () => {
     { label: 'Why 4', value: report.why4 },
   ].filter((item) => item.value);
 
-  const evidence = [
-    {
-      label: 'Defect Image',
-      name: report.defectImageName,
-      url: report.defectImageUrl,
-    },
-    {
-      label: 'Before Improvement',
-      name: report.beforeImageName,
-      url: report.beforeImageUrl,
-    },
-    {
-      label: 'After Improvement',
-      name: report.afterImageName,
-      url: report.afterImageUrl,
-    },
-    {
-      label: 'Prevention Evidence',
-      name: report.preventionImageName,
-      url: report.preventionImageUrl,
-    },
-  ].filter((item) => item.url || item.name);
-
   const hasPreventiveActions =
     report.inspectionControlPlan ||
     report.processControlPlan ||
     report.preventionPlan;
-
-  const breakdownImageUrl =
-    typeof breakdown?.imageUrl === 'string' ? breakdown.imageUrl.trim() : '';
-  const breakdownImageName =
-    typeof breakdown?.imageName === 'string' ? breakdown.imageName.trim() : '';
-  const hasValidBreakdownImageUrl =
-    Boolean(breakdownImageUrl) &&
-    isSupportedImageUrl(breakdownImageUrl) &&
-    failedImageUrl !== breakdownImageUrl;
-  const hasBrokenBreakdownImageUrl =
-    Boolean(breakdownImageUrl) && !hasValidBreakdownImageUrl;
 
   const handleApproveClose = () => {
     if (!canAdminApprove) return;
@@ -332,85 +252,6 @@ const RCAReportView = () => {
           </div>
         </Section>
 
-        {/* 2b. Breakdown Attachment (from linked Breakdown record) */}
-        <Section title="Breakdown Attachment" accent="primary">
-          {hasValidBreakdownImageUrl ? (
-            <div className="flex flex-col sm:flex-row sm:items-center gap-4">
-              <button
-                type="button"
-                onClick={() => setIsAttachmentModalOpen(true)}
-                className="group relative w-full sm:w-56 h-40 rounded-xl overflow-hidden border border-[#dce7ff] bg-[#f8fafc] focus:outline-none focus:ring-2 focus:ring-[#0b57d0] cursor-pointer shrink-0"
-                title="Click to view larger image"
-              >
-                <img
-                  src={breakdownImageUrl}
-                  alt={breakdownImageName || 'Breakdown attachment'}
-                  onError={() => {
-                    setFailedImageUrl(breakdownImageUrl);
-                    setIsAttachmentModalOpen(false);
-                  }}
-                  className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-200"
-                />
-                <span className="absolute bottom-2 right-2 inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#0f172a]/75 text-white text-[11px] font-bold">
-                  <ZoomIn className="w-3.5 h-3.5" />
-                  <span>Enlarge</span>
-                </span>
-              </button>
-
-              <div className="space-y-2 min-w-0">
-                <p className="text-xs font-bold text-[#0f172a] break-all">
-                  {breakdownImageName || 'Uploaded Breakdown Image'}
-                </p>
-                <p className="text-xs font-medium text-[#64748b]">
-                  Uploaded with linked breakdown{' '}
-                  <strong className="text-[#0f172a]">
-                    {report.breakdownId}
-                  </strong>
-                  . Click the image to open a larger preview.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => setIsAttachmentModalOpen(true)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#eef4ff] hover:bg-[#0b57d0] text-[#0b57d0] hover:text-white text-xs font-bold transition-colors cursor-pointer print:hidden"
-                >
-                  <ZoomIn className="w-3.5 h-3.5" />
-                  <span>View Full Image</span>
-                </button>
-              </div>
-            </div>
-          ) : hasBrokenBreakdownImageUrl ? (
-            <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#edf1f7] flex items-center gap-3 text-xs text-[#64748b]">
-              <ImageOff className="w-4 h-4 text-[#94a3b8] shrink-0" />
-              <div className="min-w-0">
-                {breakdownImageName && (
-                  <p className="font-bold text-[#334155] truncate">
-                    {breakdownImageName}
-                  </p>
-                )}
-                <p className="font-medium">
-                  Uploaded image could not be loaded or is no longer available.
-                </p>
-              </div>
-            </div>
-          ) : breakdownImageName ? (
-            <div className="p-3.5 rounded-xl bg-[#f8fafc] border border-[#edf1f7] flex items-center gap-3 text-xs text-[#64748b]">
-              <Paperclip className="w-4 h-4 text-[#94a3b8] shrink-0" />
-              <div className="min-w-0">
-                <p className="font-bold text-[#334155] truncate">
-                  {breakdownImageName}
-                </p>
-                <p className="font-medium">
-                  Attachment filename recorded, but image file preview is unavailable.
-                </p>
-              </div>
-            </div>
-          ) : (
-            <p className="text-xs font-medium text-[#64748b]">
-              No attachment uploaded
-            </p>
-          )}
-        </Section>
-
         {/* 3. Root Cause */}
         <Section title="Root Cause" accent="primary">
           <div className="space-y-4">
@@ -516,24 +357,6 @@ const RCAReportView = () => {
             </div>
 
             <TextBlock label="Engineer Remarks" value={report.engineerRemarks} />
-
-            {evidence.length > 0 && (
-              <div className="pt-4 border-t border-[#f1f5f9]">
-                <p className="text-[11px] font-bold uppercase tracking-wider text-[#64748b]">
-                  Supporting Evidence
-                </p>
-                <div className="mt-2 flex flex-wrap gap-2">
-                  {evidence.map((item) => (
-                    <EvidenceChip
-                      key={item.label}
-                      label={item.label}
-                      name={item.name}
-                      url={item.url}
-                    />
-                  ))}
-                </div>
-              </div>
-            )}
           </div>
         </Section>
       </div>
@@ -621,40 +444,6 @@ const RCAReportView = () => {
           </div>
         )}
       </section>
-
-      {/* Enlarged Breakdown Attachment Preview Modal */}
-      <Modal
-        isOpen={isAttachmentModalOpen && hasValidBreakdownImageUrl}
-        onClose={() => setIsAttachmentModalOpen(false)}
-        title="Breakdown Attachment"
-        subtitle={
-          breakdownImageName
-            ? `${report.breakdownId} • ${breakdownImageName}`
-            : report.breakdownId
-        }
-        maxWidth="max-w-4xl"
-        footer={
-          <button
-            type="button"
-            onClick={() => setIsAttachmentModalOpen(false)}
-            className="px-5 py-2 rounded-xl bg-[#0b57d0] hover:bg-[#0947ab] text-white text-xs font-bold cursor-pointer"
-          >
-            Close
-          </button>
-        }
-      >
-        <div className="p-4 sm:p-6 bg-[#f8fafc] flex items-center justify-center">
-          <img
-            src={breakdownImageUrl}
-            alt={breakdownImageName || 'Breakdown attachment full preview'}
-            onError={() => {
-              setFailedImageUrl(breakdownImageUrl);
-              setIsAttachmentModalOpen(false);
-            }}
-            className="max-w-full max-h-[75vh] object-contain rounded-xl border border-[#edf1f7] bg-white"
-          />
-        </div>
-      </Modal>
     </div>
   );
 };

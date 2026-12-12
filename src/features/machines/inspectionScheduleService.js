@@ -236,7 +236,10 @@ const getScheduledDueDatesInWindow = (schedule, windowStart, windowEnd) => {
   }
 
   if (schedule.frequency === 'Weekly') {
-    const targetDay = Number(schedule.weeklyDay);
+    const targetDay =
+      schedule.weeklyDay !== null && schedule.weeklyDay !== undefined
+        ? Number(schedule.weeklyDay)
+        : startDate.getDay();
     if (!Number.isInteger(targetDay) || targetDay < 0 || targetDay > 6) {
       return [];
     }
@@ -255,7 +258,10 @@ const getScheduledDueDatesInWindow = (schedule, windowStart, windowEnd) => {
   }
 
   if (schedule.frequency === 'Monthly') {
-    const targetDayOfMonth = Number(schedule.monthlyDate);
+    const targetDayOfMonth =
+      schedule.monthlyDate !== null && schedule.monthlyDate !== undefined
+        ? Number(schedule.monthlyDate)
+        : startDate.getDate();
     if (
       !Number.isInteger(targetDayOfMonth) ||
       targetDayOfMonth < 1 ||

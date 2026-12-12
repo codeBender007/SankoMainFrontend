@@ -13,7 +13,7 @@ import {
   History,
   Boxes,
   Package,
-  Wrench,
+  // Wrench,
   Users,
   KeyRound,
   FileText,
@@ -117,18 +117,18 @@ const mainMenus = [
   },
   {
     id: 'preventive-maintenance',
-    name: 'Preventive Maintenance',
+    name: 'INSPECTION & PM',
     icon: ShieldCheck,
     subMenus: [
       {
-        name: 'Maintenance Calendar',
+        name: 'Schedule',
         path: '/pm/calendar',
         activePaths: ['/pm/calendar', '/machines/checksheet'],
         icon: Calendar,
         anyPermissions: ['pm.view_calendar', 'inspections.view'],
       },
       {
-        name: 'Maintenance History',
+        name: 'History',
         path: '/maintenance/history',
         activePaths: [
           '/maintenance/history',
@@ -137,12 +137,6 @@ const mainMenus = [
         ],
         icon: History,
         anyPermissions: ['inspections.view', 'pm.view_history'],
-      },
-      {
-        name: 'PM Failure Review',
-        path: '/pm/failure-review',
-        icon: ShieldCheck,
-        permission: 'pm.review_checklist',
       },
     ],
   },
@@ -157,12 +151,12 @@ const mainMenus = [
         icon: Package,
         permission: 'inventory.view_spare_parts',
       },
-      {
-        name: 'Tool Management',
-        path: '/inventory/tools',
-        icon: Wrench,
-        permission: 'inventory.view_tools',
-      },
+      // {
+      //   name: 'Tool Management',
+      //   path: '/inventory/tools',
+      //   icon: Wrench,
+      //   permission: 'inventory.view_tools',
+      // },
     ],
   },
   {

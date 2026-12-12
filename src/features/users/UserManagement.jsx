@@ -4,6 +4,7 @@ import {
   Plus,
   RotateCcw,
   Eye,
+  EyeOff,
   Edit3,
   Power,
   Mail,
@@ -15,8 +16,8 @@ import {
   X,
 } from 'lucide-react';
 import {
-  USER_DEPARTMENTS,
   createUser,
+  getUserById,
   getUserRoles,
   getUsers,
   updateUser,
@@ -74,7 +75,6 @@ const emptyFormState = {
   fullName: '',
   email: '',
   phoneNumber: '',
-  department: USER_DEPARTMENTS[0],
   plant: '',
   roleId: '',
   password: '',
@@ -106,6 +106,8 @@ const UserManagement = () => {
   const [isEditMode, setIsEditMode] = useState(false);
   const [formData, setFormData] = useState(emptyFormState);
   const [formError, setFormError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [selectedUser, setSelectedUser] = useState(null);
   const [detailsError, setDetailsError] = useState('');
 
@@ -234,6 +236,8 @@ const UserManagement = () => {
   const handleOpenAddModal = () => {
     setIsEditMode(false);
     setFormError('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
     setFormData({
       ...emptyFormState,
       employeeId: suggestNextEmployeeCode(users),
@@ -242,9 +246,33 @@ const UserManagement = () => {
     setIsFormModalOpen(true);
   };
 
+  const handleViewUser = async (emp) => {
+    setDetailsError('');
+    setSelectedUser(emp);
+
+    if (!emp?.userId) return;
+    try {
+      const freshUser = await getUserById(emp.userId);
+      if (freshUser) {
+        setSelectedUser((current) =>
+          current && current.userId === emp.userId ? freshUser : current
+        );
+      }
+    } catch (error) {
+      const redirected = await handleUnauthorized(error);
+      if (!redirected) {
+        setDetailsError(
+          error?.message || 'Unable to refresh employee details from the server.'
+        );
+      }
+    }
+  };
+
   const handleOpenEditModal = (emp) => {
     setIsEditMode(true);
     setFormError('');
+    setShowPassword(false);
+    setShowConfirmPassword(false);
     setFormData({
       userId: emp.userId,
       employeeId: emp.employeeCode || '',
@@ -408,12 +436,6 @@ const UserManagement = () => {
     }
   };
 
-  // Include current user's department in Edit dropdown even if custom or empty
-  const departmentOptions =
-    formData.department && !USER_DEPARTMENTS.includes(formData.department)
-      ? [formData.department, ...USER_DEPARTMENTS]
-      : USER_DEPARTMENTS;
-
   return (
     <div className="space-y-5">
       {/* Top Section: Title, Subtitle & Add User Button */}
@@ -558,7 +580,6 @@ const UserManagement = () => {
                 <th className="py-3.5 px-5">Employee Name</th>
                 <th className="py-3.5 px-5">Email</th>
                 <th className="py-3.5 px-5">Phone Number</th>
-                <th className="py-3.5 px-5">Department</th>
                 <th className="py-3.5 px-5">Assigned Role</th>
                 <th className="py-3.5 px-5">Status</th>
                 <th className="py-3.5 px-5 text-right">Actions</th>
@@ -567,7 +588,7 @@ const UserManagement = () => {
             <tbody className="divide-y divide-[#f1f5f9] text-[13px]">
               {isInitialLoading ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-sm text-[#64748b]">
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#64748b]">
                     <div className="inline-flex items-center gap-2.5 font-semibold text-[#475569]">
                       <Loader2 className="w-4 h-4 text-[#0b57d0] animate-spin" />
                       <span>Loading employees...</span>
@@ -595,9 +616,6 @@ const UserManagement = () => {
                         <td className="py-3.5 px-5 text-[#475569] font-medium whitespace-nowrap">
                           {emp.phoneNumber || '—'}
                         </td>
-                        <td className="py-3.5 px-5 text-[#334155] font-medium whitespace-nowrap">
-                          {emp.department || '—'}
-                        </td>
                         <td className="py-3.5 px-5 whitespace-nowrap">
                           <span
                             className={`inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-bold ${roleBadgeStyle(
@@ -617,10 +635,7 @@ const UserManagement = () => {
                         <td className="py-3.5 px-5 text-right whitespace-nowrap space-x-1.5">
                           <button
                             type="button"
-                            onClick={() => {
-                              setDetailsError('');
-                              setSelectedUser(emp);
-                            }}
+                            onClick={() => handleViewUser(emp)}
                             className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#f3f6fb] hover:bg-[#e2e8f0] text-[#334155] text-xs font-bold transition-colors cursor-pointer"
                           >
                             <Eye className="w-3.5 h-3.5" />
@@ -659,7 +674,7 @@ const UserManagement = () => {
                   })}
                   {filteredUsers.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-sm text-[#64748b]">
+                      <td colSpan={7} className="py-10 text-center text-sm text-[#64748b]">
                         {users.length === 0
                           ? 'No employees found in the database.'
                           : 'No users match your current search or filter criteria.'}
@@ -778,50 +793,26 @@ const UserManagement = () => {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            {/* Department */}
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">
-                Department
-              </label>
-              <select
-                disabled={isSubmitting}
-                value={formData.department}
-                onChange={(e) =>
-                  setFormData({ ...formData, department: e.target.value })
-                }
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-              >
-                <option value="">Not Assigned</option>
-                {departmentOptions.map((dept) => (
-                  <option key={dept} value={dept}>
-                    {dept}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Assigned Role (loaded from dbo.roles) */}
-            <div>
-              <label className="block font-bold text-[#334155] mb-1.5">
-                Assigned Role *
-              </label>
-              <select
-                required
-                disabled={isSubmitting}
-                value={formData.roleId}
-                onChange={(e) =>
-                  setFormData({ ...formData, roleId: e.target.value })
-                }
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0] cursor-pointer"
-              >
-                {roles.map((r) => (
-                  <option key={r.roleId} value={String(r.roleId)}>
-                    {r.roleName}
-                  </option>
-                ))}
-              </select>
-            </div>
+          {/* Assigned Role (loaded from dbo.roles) */}
+          <div>
+            <label className="block font-bold text-[#334155] mb-1.5">
+              Assigned Role *
+            </label>
+            <select
+              required
+              disabled={isSubmitting}
+              value={formData.roleId}
+              onChange={(e) =>
+                setFormData({ ...formData, roleId: e.target.value })
+              }
+              className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-bold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0] cursor-pointer"
+            >
+              {roles.map((r) => (
+                <option key={r.roleId} value={String(r.roleId)}>
+                  {r.roleName}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -830,20 +821,35 @@ const UserManagement = () => {
               <label className="block font-bold text-[#334155] mb-1.5">
                 Password {isEditMode ? '(Optional)' : '*'}
               </label>
-              <input
-                type="password"
-                required={!isEditMode}
-                minLength={8}
-                disabled={isSubmitting}
-                value={formData.password}
-                onChange={(e) =>
-                  setFormData({ ...formData, password: e.target.value })
-                }
-                placeholder={
-                  isEditMode ? 'Leave blank to keep current' : 'Min. 8 characters'
-                }
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
-              />
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required={!isEditMode}
+                  minLength={8}
+                  disabled={isSubmitting}
+                  value={formData.password}
+                  onChange={(e) =>
+                    setFormData({ ...formData, password: e.target.value })
+                  }
+                  placeholder={
+                    isEditMode ? 'Leave blank to keep current' : 'Min. 8 characters'
+                  }
+                  className="w-full h-10 pl-3 pr-10 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  disabled={isSubmitting}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] transition-colors cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {showPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
 
             {/* Confirm Password */}
@@ -851,17 +857,34 @@ const UserManagement = () => {
               <label className="block font-bold text-[#334155] mb-1.5">
                 Confirm Password {isEditMode ? '(Optional)' : '*'}
               </label>
-              <input
-                type="password"
-                required={!isEditMode}
-                disabled={isSubmitting}
-                value={formData.confirmPassword}
-                onChange={(e) =>
-                  setFormData({ ...formData, confirmPassword: e.target.value })
-                }
-                placeholder="Re-enter password"
-                className="w-full h-10 px-3 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
-              />
+              <div className="relative">
+                <input
+                  type={showConfirmPassword ? 'text' : 'password'}
+                  required={!isEditMode}
+                  disabled={isSubmitting}
+                  value={formData.confirmPassword}
+                  onChange={(e) =>
+                    setFormData({ ...formData, confirmPassword: e.target.value })
+                  }
+                  placeholder="Re-enter password"
+                  className="w-full h-10 pl-3 pr-10 bg-[#f8fafc] border border-[#d6deeb] rounded-xl font-semibold text-[#0f172a] disabled:opacity-60 focus:outline-none focus:border-[#0b57d0]"
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowConfirmPassword((prev) => !prev)}
+                  disabled={isSubmitting}
+                  aria-label={
+                    showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'
+                  }
+                  className="absolute right-3 top-1/2 -translate-y-1/2 text-[#64748b] hover:text-[#0f172a] transition-colors cursor-pointer disabled:cursor-not-allowed"
+                >
+                  {showConfirmPassword ? (
+                    <EyeOff className="w-4 h-4" />
+                  ) : (
+                    <Eye className="w-4 h-4" />
+                  )}
+                </button>
+              </div>
             </div>
           </div>
 

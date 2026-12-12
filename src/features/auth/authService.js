@@ -64,7 +64,6 @@ export const logout = async () => {
   }
 };
 
-// Non-mock session check preserved until AuthContext is connected in Step 3
 const getSession = () => ({
   isAuthenticated: Boolean(getToken()),
   user: null,

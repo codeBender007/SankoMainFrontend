@@ -19,8 +19,6 @@ import ProductionMonitoring from '../features/production/ProductionMonitoring';
 import ProductionPlan from '../features/production/ProductionPlan';
 import PMCalendar from '../features/maintenance/PMCalendar';
 import MaintenanceHistory from '../features/maintenance/MaintenanceHistory';
-import PMFailureReview from '../features/maintenance/PMFailureReview';
-import PMFailureReportView from '../features/maintenance/PMFailureReportView';
 import SparePartsInventory from '../features/inventory/SparePartsInventory';
 import ToolManagement from '../features/tools/ToolManagement';
 import ToolDetails from '../features/tools/ToolDetails';
@@ -265,22 +263,6 @@ const AppRoutes = () => (
           element={
             <PermissionRoute permission="pm.view_history">
               <Navigate to="/maintenance/history?tab=pm" replace />
-            </PermissionRoute>
-          }
-        />
-        <Route
-          path="/pm/failure-review"
-          element={
-            <PermissionRoute permission="pm.review_checklist">
-              <PMFailureReview />
-            </PermissionRoute>
-          }
-        />
-        <Route
-          path="/pm/failure-review/report"
-          element={
-            <PermissionRoute permission="pm.review_checklist">
-              <PMFailureReportView />
             </PermissionRoute>
           }
         />

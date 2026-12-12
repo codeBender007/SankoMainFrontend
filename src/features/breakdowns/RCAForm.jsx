@@ -46,7 +46,6 @@ const RCAForm = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const breakdownIdParam = searchParams.get('breakdownId');
-
   const { user, hasPermission } = useAuth();
   const { notify } = useNotifications();
   const {
@@ -70,7 +69,7 @@ const RCAForm = () => {
       return createEmptyRcaDraft(
         breakdown,
         getNextRcaId(),
-        user?.name || ''
+        user?.fullName || user?.name || ''
       );
     }
     return null;
@@ -105,12 +104,8 @@ const RCAForm = () => {
     : formData.status || 'RCA Required';
   const isSubmittedOrClosed =
     currentStatus === 'Pending Admin Review' || currentStatus === 'Closed';
-  const isAssignedToCurrentEngineer =
-    hasPermission('breakdowns.submit_rca') &&
-    Boolean(user?.name?.trim()) &&
-    (breakdown.assignedEngineer || '').trim().toLowerCase() ===
-      user.name.trim().toLowerCase();
-  const isReadOnly = isSubmittedOrClosed || !isAssignedToCurrentEngineer;
+  const canEditRca = hasPermission('breakdowns.submit_rca') && !isSubmittedOrClosed;
+  const isReadOnly = !canEditRca;
 
   const handleSaveDraft = () => {
     setErrorMsg('');
@@ -177,7 +172,6 @@ const RCAForm = () => {
       </div>
 
       {/* Error Banner */}
-
       {errorMsg && (
         <div className="p-4 rounded-xl bg-[#feeceb] border border-[#fecaca] text-[#b91c1c] text-xs font-bold flex items-center gap-2.5">
           <AlertTriangle className="w-4 h-4 shrink-0" />
@@ -191,7 +185,7 @@ const RCAForm = () => {
           <span>
             {isSubmittedOrClosed
               ? `This RCA report is ${currentStatus} and is locked in read-only mode.`
-              : `Read-only mode: Only the assigned Engineer (${breakdown.assignedEngineer}) can edit or submit this RCA.`}
+              : 'Read-only mode: You do not have permission to edit or submit this RCA.'}
           </span>
         </div>
       )}

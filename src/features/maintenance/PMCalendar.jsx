@@ -19,6 +19,8 @@ import { getUsers } from '../users/userService';
 import Modal from '../../components/common/Modal';
 import StatusBadge from '../../components/common/StatusBadge';
 import InspectionScheduleManager from '../machines/InspectionScheduleManager';
+import PMScheduleManagerModal from './PMScheduleManagerModal';
+import { formatIsoDate } from '../machines/checksheetService';
 import {
   TECHNICIAN_OPTIONS,
   ENGINEER_OPTIONS,
@@ -141,7 +143,7 @@ const monthNames = [
 const weekDays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
 const initialFormState = {
-  scheduledDate: '2026-11-24',
+  scheduledDate: formatIsoDate(new Date()),
   scheduledTime: '10:00',
   machineId: 'IMM-01',
   frequency: 'Quarterly',
@@ -219,9 +221,9 @@ const PMCalendar = () => {
   const isPmTechnician =
     canViewPm && hasPermission('pm.fill_checklist') && !isEngineer;
 
-  // Default to November 2026
-  const [currentYear, setCurrentYear] = useState(2026);
-  const [currentMonth, setCurrentMonth] = useState(10); // 10 = November
+  // Default to current month & year
+  const [currentYear, setCurrentYear] = useState(() => new Date().getFullYear());
+  const [currentMonth, setCurrentMonth] = useState(() => new Date().getMonth());
 
   // Module tab selection via ?tab=inspection|pm, defaulting to a permitted module
   const rawTabParam = searchParams.get('tab');
@@ -245,9 +247,10 @@ const PMCalendar = () => {
     ? !canManageInspectionSchedules && !isInspectionTechnicianOnly
     : isAdminRole;
 
-  // Machine Inspection Schedule Modals
+  // Machine Inspection & PM Schedule Manager Modals
   const [isInspectionFormOpen, setIsInspectionFormOpen] = useState(false);
   const [isInspectionListOpen, setIsInspectionListOpen] = useState(false);
+  const [isPmListOpen, setIsPmListOpen] = useState(false);
 
   // Filters
   const [machineFilter, setMachineFilter] = useState('All Machines');
@@ -521,8 +524,9 @@ const PMCalendar = () => {
   };
 
   const handleToday = () => {
-    setCurrentYear(2026);
-    setCurrentMonth(10);
+    const today = new Date();
+    setCurrentYear(today.getFullYear());
+    setCurrentMonth(today.getMonth());
   };
 
   const handleModuleTabChange = (moduleTab) => {
@@ -531,6 +535,7 @@ const PMCalendar = () => {
     setIsAddModalOpen(false);
     setIsInspectionFormOpen(false);
     setIsInspectionListOpen(false);
+    setIsPmListOpen(false);
     setFrequencyFilter('All Frequencies');
     setMachineFilter('All Machines');
     setStatusFilter('All Status');
@@ -976,28 +981,38 @@ const PMCalendar = () => {
             )}
 
             {isPmTab && isEngineer && (
-              <button
-                type="button"
-                onClick={() => {
-                  setScheduleError('');
-                  setFormData({
-                    ...initialFormState,
-                    machineId: machineOptions[0]?.id || 'IMM-01',
-                    frequency:
-                      isPmTab && frequencyOptions.includes(frequencyFilter)
-                        ? frequencyFilter
-                        : 'Quarterly',
-                    engineer: isLoggedInEngineer
-                      ? loggedInEngineerName
-                      : engineerOptions[0]?.name || '',
-                  });
-                  setIsAddModalOpen(true);
-                }}
-                className="h-10 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0842a0] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
-              >
-                <Plus className="w-4 h-4" />
-                <span>Add PM</span>
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => setIsPmListOpen(true)}
+                  className="h-10 px-4 rounded-xl bg-[#eef4ff] hover:bg-[#dbeafe] text-[#0b57d0] text-xs font-bold inline-flex items-center justify-center gap-2 transition-colors cursor-pointer"
+                >
+                  <CalendarClock className="w-4 h-4" />
+                  <span>Manage Schedules ({roleScopedPmTasks.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setScheduleError('');
+                    setFormData({
+                      ...initialFormState,
+                      machineId: machineOptions[0]?.id || 'IMM-01',
+                      frequency:
+                        isPmTab && frequencyOptions.includes(frequencyFilter)
+                          ? frequencyFilter
+                          : 'Quarterly',
+                      engineer: isLoggedInEngineer
+                        ? loggedInEngineerName
+                        : engineerOptions[0]?.name || '',
+                    });
+                    setIsAddModalOpen(true);
+                  }}
+                  className="h-10 px-4 rounded-xl bg-[#0b57d0] hover:bg-[#0842a0] text-white text-xs font-bold inline-flex items-center justify-center gap-2 shadow-[0_4px_12px_rgba(11,87,208,0.22)] transition-all cursor-pointer"
+                >
+                  <Plus className="w-4 h-4" />
+                  <span>Add PM</span>
+                </button>
+              </>
             )}
           </div>
         </div>
@@ -1080,7 +1095,11 @@ const PMCalendar = () => {
           <div className="grid grid-cols-7 gap-2">
             {calendarDays.map((day, idx) => {
               const dayTasks = getTasksForDay(day);
-              const isToday = currentYear === 2026 && currentMonth === 10 && day === 24;
+              const today = new Date();
+              const isToday =
+                currentYear === today.getFullYear() &&
+                currentMonth === today.getMonth() &&
+                day === today.getDate();
 
               if (!day) {
                 return (
@@ -1656,6 +1675,50 @@ const PMCalendar = () => {
               setCurrentMonth(mo - 1);
             }
           }}
+        />
+      )}
+
+      {isPmTab && canViewPm && (
+        <PMScheduleManagerModal
+          isOpen={isPmListOpen}
+          onClose={() => setIsPmListOpen(false)}
+          pmTasks={roleScopedPmTasks}
+          canSchedulePm={isEngineer}
+          onOpenAddPm={() => {
+            setScheduleError('');
+            setFormData({
+              ...initialFormState,
+              machineId: machineOptions[0]?.id || 'IMM-01',
+              frequency:
+                isPmTab && frequencyOptions.includes(frequencyFilter)
+                  ? frequencyFilter
+                  : 'Quarterly',
+              engineer: isLoggedInEngineer
+                ? loggedInEngineerName
+                : engineerOptions[0]?.name || '',
+            });
+            setIsAddModalOpen(true);
+          }}
+          onEditPmTask={(task) => {
+            setSelectedTaskId(task.pmId);
+            setIsEditingSchedule(true);
+            setScheduleError('');
+            setEditScheduleForm({
+              scheduledDate: task.scheduledDate,
+              scheduledTime: task.scheduledTime || '10:00',
+              frequency: frequencyOptions.includes(task.frequency)
+                ? task.frequency
+                : frequencyOptions[0],
+              engineer: isLoggedInEngineer
+                ? loggedInEngineerName
+                : task.engineer || '',
+              assignedTechnician: task.assignedTechnician || 'Suresh Nair',
+              notes: task.notes || '',
+            });
+          }}
+          onOpenPmChecksheet={(pmId) =>
+            navigate(`/machines/pm-checksheet?pmId=${encodeURIComponent(pmId)}`)
+          }
         />
       )}
     </div>

@@ -26,8 +26,6 @@ const pageTitles = {
   '/pm/checklist': 'PM Checklist',
   '/maintenance/history': 'Maintenance History',
   '/pm/history': 'Maintenance History',
-  '/pm/failure-review': 'PM Failure Review',
-  '/pm/failure-review/report': 'PM Failure Report',
   '/inventory/spare-parts': 'Spare Parts Inventory',
   '/inventory/tools': 'Tool Management',
   '/inventory/tools/details': 'Tool Details',
